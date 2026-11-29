@@ -823,7 +823,7 @@ function transfer066(two=false){
    status:'ACTIVE',expectedTransferId:bundle.transferId}));
  return {bundle,receipts,trusts,expectedRecipientIds:['vault-066-a','vault-066-b']};
 }
-const check061=(f,pin=null)=>verifyReceiptTransferIncidentEvidenceTransfer(
+const check066=(f,pin=null)=>verifyReceiptTransferIncidentEvidenceTransfer(
  f.bundle,f.receipts,f.trusts,f.expectedRecipientIds,pin);
 test('complete receipt-incident transfer verifies two signed receipts without authorization',()=>{
  const f=transfer066(),r=check066(f);
