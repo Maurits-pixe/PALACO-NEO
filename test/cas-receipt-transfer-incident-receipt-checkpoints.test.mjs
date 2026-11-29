@@ -890,7 +890,7 @@ function next068(first,id='transfer-checkpoint-069'){
   custodianTrust:first.custodianTrust.map(t=>({...t,expectedCheckpointId:id})),
   expectedCustodianIds:[...first.expectedCustodianIds]};
 }
-const check063=(rows,pin=register068Genesis)=>verifyReceiptTransferIncidentReceiptCheckpointHistory(rows,pin);
+const check068=(rows,pin=register068Genesis)=>verifyReceiptTransferIncidentReceiptCheckpointHistory(rows,pin);
 test('independently signed NEO-068 checkpoint verifies entire receipt chain, HOLD',()=>{
  const r=check068([checkpoint068()]);
  assert.equal(r.ok,true);assert.equal(r.authorized,false);
