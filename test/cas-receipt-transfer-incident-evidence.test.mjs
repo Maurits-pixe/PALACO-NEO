@@ -919,16 +919,16 @@ test('distinct recipient IDs cannot share one public key',()=>{
  const f=transfer066();f.trusts[1].publicKeyPem=pem(archive066a);
  assert.equal(check066(f).reason,'NONINDEPENDENT_INCIDENT_RECIPIENT');
 });
-test('NEO-060 checkpoint custodian key cannot serve as independent recipient',()=>{
- const f=transfer066();f.trusts[0].publicKeyPem=pem(audit060a);
+test('NEO-065 checkpoint custodian key cannot serve as independent recipient',()=>{
+ const f=transfer066();f.trusts[0].publicKeyPem=pem(audit065a);
  assert.equal(check066(f).reason,'NONINDEPENDENT_INCIDENT_RECIPIENT');
 });
 test('OWNER reviewer key cannot serve as independent recipient',()=>{
  const f=transfer066();f.trusts[0].publicKeyPem=pem(owner);
  assert.equal(check066(f).reason,'NONINDEPENDENT_INCIDENT_RECIPIENT');
 });
-test('disputed NEO-058 witness key cannot serve as independent recipient',()=>{
- const f=transfer066();f.trusts[0].publicKeyPem=pem(witness058a);
+test('disputed NEO-063 witness key cannot serve as independent recipient',()=>{
+ const f=transfer066();f.trusts[0].publicKeyPem=pem(audit063a);
  assert.equal(check066(f).reason,'NONINDEPENDENT_INCIDENT_RECIPIENT');
 });
 test('wrong expected transfer ID in recipient roster denied',()=>{
