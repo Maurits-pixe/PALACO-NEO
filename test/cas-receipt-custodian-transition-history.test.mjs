@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {signerTransitionConflictDigest,signerConflictAttestationPayload,verifySignerTransitionConflict} from '../src/cas-receipt-signer-conflict-attestations.mjs';
 import {signerProposalRegisterEntryHash,verifySignerProposalRegister,INITIAL_SIGNER_PROPOSAL_REGISTER_POSITION as genesis075} from '../src/cas-receipt-signer-proposal-register.mjs';
 import {signerTransition074Payload,verifySignerTransition074} from '../src/cas-receipt-custodian-signer-transition.mjs';
 import {custodianHistoricalSignerRosterDigest,verifyCustodianHistoricalSignerContinuity} from '../src/cas-receipt-custodian-signer-continuity.mjs';
@@ -480,4 +482,132 @@ test('NEO-075 signature and reviewer array presentation order is deterministic',
  const f=proposalRegisterFixture075();
  f.entries[1].attestations.reverse();f.entries[1].reviewers.reverse();
  assert.equal(check075(f).ok,true);
+});
+
+function conflictFixture076(){
+ const f=proposalRegisterFixture075();
+ const rival=generateKeyPairSync('ed25519'),custodyA=generateKeyPairSync('ed25519'),
+  custodyB=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.newRoster[0]},{namespace,
+  custodianId:'external-076-rival',publicKeyPem:pem(rival),status:'ACTIVE'}];
+ const proposal={...f.secondProposal,
+  proposedRosterDigest:custodianHistoricalSignerRosterDigest(namespace,newRoster)};
+ const endorse=(role,id,k)=>({role,signerId:id,signature:sign(null,
+  signerTransition074Payload(proposal,role,id),k.privateKey).toString('base64')});
+ const rivalAttestations=[
+  ...f.signers.map(([id,k])=>endorse('OLD_ATTESTER',id,k)),
+  endorse('NEW_ATTESTER',f.signers[0][0],f.signers[0][1]),
+  endorse('NEW_ATTESTER','external-076-rival',rival),
+  endorse('OWNER','owner-071',f.owner),
+  endorse('SECURITY','security-071',f.security)];
+ const first=f.entries[0],second=f.entry(proposal,rivalAttestations,
+  f.entries[0].hash,2,newRoster);
+ const targets=[first.proposal.proposedRosterDigest,
+  second.proposal.proposedRosterDigest].sort();
+ const body={schema:'NEO-076-SIGNER-CONFLICT-v1',namespace,
+  incidentId:'conflict-076-001',
+  conflictDigest:signerTransitionConflictDigest(first,second),
+  checkpointFloor:{...first.proposal.checkpointFloor},
+  previousRosterDigest:first.proposal.previousRosterDigest,
+  proposedRosterDigests:targets,action:'QUARANTINE_SIGNER_CONFLICT_HOLD'};
+ const custodyKeys=[['forensic-076-a',custodyA],['forensic-076-b',custodyB]];
+ const custodianTrust=custodyKeys.map(([custodianId,k])=>({
+  namespace,custodianId,publicKeyPem:pem(k),status:'ACTIVE'}));
+ const fingerprint=k=>createHash('sha256').update(k.publicKey.export({
+  type:'spki',format:'der'})).digest('hex');
+ const canonical=custodyKeys.map(([id,k])=>[id,fingerprint(k)])
+  .sort((a,b)=>a[0]<b[0]?-1:1);
+ const independentCustodyPin={namespace,custodianKeysDigest:
+  createHash('sha256').update(JSON.stringify([
+   'PALACO-NEO-076-INDEPENDENT-CONFLICT-CUSTODIANS-v1',namespace,canonical]))
+   .digest('hex')};
+ const attestations=custodyKeys.map(([custodianId,k])=>({custodianId,
+  signature:sign(null,signerConflictAttestationPayload(body,custodianId),
+   k.privateKey).toString('base64')}));
+ return {...f,first,second,body,custodianTrust,attestations,
+  independentCustodyPin,custodyKeys};
+}
+const check076=f=>verifySignerTransitionConflict(f.first,f.second,f.context,f.body,
+ f.custodianTrust,f.attestations,f.independentCustodyPin);
+test('NEO-076 independently signed competing proposals prove conflict HOLD only',()=>{
+ const r=check076(conflictFixture076());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_SIGNER_CONFLICT_ATTESTED_HOLD');
+});
+test('NEO-076 reversing both competing claims retains evidence digest',()=>{
+ const f=conflictFixture076();
+ assert.equal(signerTransitionConflictDigest(f.first,f.second),
+  signerTransitionConflictDigest(f.second,f.first));
+ assert.equal(verifySignerTransitionConflict(f.second,f.first,f.context,f.body,
+  f.custodianTrust,f.attestations,f.independentCustodyPin).ok,true);
+});
+test('NEO-076 external custodian root mismatch rejects evidence',()=>{
+ const f=conflictFixture076();
+ f.independentCustodyPin.custodianKeysDigest='f'.repeat(64);
+ assert.equal(check076(f).reason,'NEO_076_EXTERNAL_CUSTODY_PIN_MISMATCH');
+});
+test('NEO-076 signed evidence missing one independent custodian is HOLD',()=>{
+ const f=conflictFixture076();f.attestations.pop();
+ assert.equal(check076(f).reason,'NEO_076_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-076 duplicate independent receipt cannot fill quorum',()=>{
+ const f=conflictFixture076();f.attestations[1]={...f.attestations[0]};
+ assert.equal(check076(f).reason,'NEO_076_INVALID_OR_DUPLICATE_ATTESTATION');
+});
+test('NEO-076 counterfeit forensic custodian signature is rejected',()=>{
+ const f=conflictFixture076();f.attestations[0].signature=
+  sign(null,signerConflictAttestationPayload(f.body,'forensic-076-a'),
+   generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check076(f).reason,'NEO_076_FORGED_CUSTODY_ATTESTATION');
+});
+test('NEO-076 custody key must not duplicate existing checkpoint signer',()=>{
+ const f=conflictFixture076();
+ f.custodianTrust[0].publicKeyPem=f.signerTrust[0].publicKeyPem;
+ assert.equal(check076(f).reason,'NEO_076_NONINDEPENDENT_CUSTODIAN');
+});
+test('NEO-076 old reviewer cannot act as independent forensic custodian',()=>{
+ const f=conflictFixture076();
+ f.custodianTrust[0].publicKeyPem=f.trusted.reviewerTrust[0].publicKeyPem;
+ assert.equal(check076(f).reason,'NEO_076_NONINDEPENDENT_CUSTODIAN');
+});
+test('NEO-076 revoked forensic custodian cannot sign conflict',()=>{
+ const f=conflictFixture076();f.custodianTrust[0].status='REVOKED';
+ assert.equal(check076(f).reason,'NEO_076_INVALID_CUSTODIAN');
+});
+test('NEO-076 altered proposed target digest in incident body is rejected',()=>{
+ const f=conflictFixture076();f.body.proposedRosterDigests[1]='f'.repeat(64);
+ assert.equal(check076(f).reason,'NEO_076_CONFLICT_BODY_MISMATCH');
+});
+test('NEO-076 forged original signed proposal fails before custody receipt',()=>{
+ const f=conflictFixture076();f.second.attestations[0].signature=
+  sign(null,signerTransition074Payload(f.second.proposal,'OLD_ATTESTER',
+   f.second.attestations[0].signerId),
+   generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check076(f).reason,'NEO_074_NEO_074_FORGED_ATTESTATION');
+});
+test('NEO-076 altered original proposal register commitment is denied',()=>{
+ const f=conflictFixture076();f.first.hash='f'.repeat(64);
+ assert.equal(check076(f).reason,'NEO_076_TAMPERED_PROPOSAL_COMMITMENT');
+});
+test('NEO-076 matching target rosters do not constitute a conflict',()=>{
+ const f=conflictFixture076();
+ f.second=f.entry(f.secondProposal,f.secondAtt,
+  f.first.hash,2,f.newRoster);
+ assert.equal(check076(f).reason,'NEO_076_NOT_COMPETING_PROPOSALS');
+});
+test('NEO-076 replay of same transition ID does not prove separate conflict',()=>{
+ const f=conflictFixture076();f.second.proposal.transitionId=f.first.proposal.transitionId;
+ assert.equal(check076(f).reason,'NEO_076_REPLAY_OR_MALFORMED_CLAIMS');
+});
+test('NEO-076 different checkpoint predecessors are unrelated',()=>{
+ const f=conflictFixture076();f.second.proposal.checkpointFloor.head='f'.repeat(64);
+ assert.match(check076(f).reason,/^NEO_074_/);
+});
+test('NEO-076 original NEO-071 proof tampering is refused before conflict adjudication',()=>{
+ const f=conflictFixture076();f.context.history[0].hash='f'.repeat(64);
+ assert.match(check076(f).reason,/^NEO_074_/);
+});
+test('NEO-076 independent attestation order does not change signature verification',()=>{
+ const f=conflictFixture076();f.attestations.reverse();f.custodianTrust.reverse();
+ assert.equal(check076(f).ok,true);
 });
