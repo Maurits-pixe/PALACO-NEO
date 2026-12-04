@@ -1,3 +1,4 @@
+import {receiptCheckpointCustodianRosterDigest,verifyReceiptCheckpointCustodianContinuity} from '../src/cas-receipt-checkpoint-custodian-continuity.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
@@ -1026,4 +1027,78 @@ test('malformed input and invalid checkpoint payload are denied',()=>{
  assert.equal(check068(null).ok,false);
  assert.throws(()=>receiptTransferIncidentReceiptCheckpointPayload({},'witness-068-a'),
  /INVALID_INCIDENT_RECEIPT_CHECKPOINT/);
+});
+
+const rosterPin069=rows=>({namespace,digest:receiptCheckpointCustodianRosterDigest(namespace,
+ rows[0].custodianTrust.map(t=>({custodianId:t.custodianId,publicKeyPem:t.publicKeyPem})))});
+const check069=(rows,pin=rosterPin069(rows),floor=register068Genesis)=>
+ verifyReceiptCheckpointCustodianContinuity(rows,floor,pin);
+test('NEO-069 independently pinned unchanged custodian roster verifies HOLD',()=>{
+ const a=checkpoint068(),b=next068(a),rows=[a,b],pin=rosterPin069(rows);
+ const r=check069(rows,pin);
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.candidate.rosterDigest,pin.digest);
+});
+test('NEO-069 roster permutation is canonical and accepted',()=>{
+ const a=checkpoint068(),b=next068(a),rows=[a,b],pin=rosterPin069(rows);
+ b.custodianTrust.reverse();b.expectedCustodianIds.reverse();b.seal.attestations.reverse();
+ assert.equal(check069(rows,pin).ok,true);
+});
+test('NEO-069 appended legitimate signer is not silently allowed',()=>{
+ const a=checkpoint068(),b=next068(a),other=generateKeyPairSync('ed25519');
+ b.custodianTrust.push({namespace,custodianId:'witness-068-c',
+  publicKeyPem:pem(other),status:'ACTIVE',expectedCheckpointId:b.seal.body.checkpointId});
+ b.expectedCustodianIds.push('witness-068-c');
+ b.seal.attestations.push({custodianId:'witness-068-c',signature:sign(null,
+  receiptTransferIncidentReceiptCheckpointPayload(b.seal.body,'witness-068-c'),
+  other.privateKey).toString('base64')});
+ b.seal.hash=receiptTransferIncidentReceiptCheckpointHash(b.seal.body,b.seal.attestations);
+ const r=check069([a,b],rosterPin069([a]));
+ assert.equal(r.reason,'NEO_069_ROSTER_DRIFT_HOLD');assert.equal(r.authorized,false);
+});
+test('NEO-069 removed signer cannot silently reduce quorum',()=>{
+ const a=checkpoint068(),b=next068(a),other=generateKeyPairSync('ed25519');
+ // Replace a two-person roster with two genuinely signing people, dropping witness B.
+ b.custodianTrust[1]={namespace,custodianId:'witness-068-c',publicKeyPem:pem(other),
+  status:'ACTIVE',expectedCheckpointId:b.seal.body.checkpointId};
+ b.expectedCustodianIds[1]='witness-068-c';
+ b.seal.attestations[1]={custodianId:'witness-068-c',signature:sign(null,
+  receiptTransferIncidentReceiptCheckpointPayload(b.seal.body,'witness-068-c'),
+  other.privateKey).toString('base64')};
+ b.seal.hash=receiptTransferIncidentReceiptCheckpointHash(b.seal.body,b.seal.attestations);
+ assert.equal(check069([a,b],rosterPin069([a])).reason,'NEO_069_ROSTER_DRIFT_HOLD');
+});
+test('NEO-069 untrusted attacker-selected pin cannot replace independently pinned roster',()=>{
+ const a=checkpoint068(),b=next068(a);
+ const trusted=rosterPin069([a]);
+ const untrusted={...trusted,digest:'f'.repeat(64)};
+ assert.equal(check069([a,b],untrusted).reason,'NEO_069_ROSTER_DRIFT_HOLD');
+});
+test('NEO-069 tampered original NEO-067 evidence is rejected upstream',()=>{
+ const a=checkpoint068(),rows=[a],pin=rosterPin069(rows);
+ a.source.entries[0].hash='f'.repeat(64);
+ assert.match(check069(rows,pin).reason,/^NEO_068_/);
+});
+test('NEO-069 external checkpoint floor fork is rejected upstream',()=>{
+ const a=checkpoint068(),rows=[a],pin=rosterPin069(rows);
+ assert.equal(check069(rows,pin,{count:1,head:'f'.repeat(64)}).reason,
+ 'NEO_068_TRUSTED_INCIDENT_RECEIPT_CHECKPOINT_FORK');
+});
+test('NEO-069 rejects absent or malformed independent custody pin',()=>{
+ const a=checkpoint068(),rows=[a];
+ assert.equal(verifyReceiptCheckpointCustodianContinuity(rows,register068Genesis,null)
+  .reason,'INVALID_NEO_069_INPUT');
+ assert.equal(check069(rows,{namespace,digest:'INVALID'}).ok,false);
+});
+test('NEO-069 refuses evidence-free empty checkpoint history',()=>{
+ const r=verifyReceiptCheckpointCustodianContinuity([],register068Genesis,
+  {namespace,digest:'f'.repeat(64)});
+ assert.equal(r.reason,'NEO_069_NO_CHECKPOINT_EVIDENCE');
+});
+test('NEO-069 rejects duplicate custodian identities in roster digest',()=>{
+ const a=checkpoint068(),roster=a.custodianTrust.map(t=>({
+  custodianId:t.custodianId,publicKeyPem:t.publicKeyPem}));
+ roster[1].custodianId=roster[0].custodianId;
+ assert.throws(()=>receiptCheckpointCustodianRosterDigest(namespace,roster),
+  /INVALID_NEO_069_ROSTER/);
 });
