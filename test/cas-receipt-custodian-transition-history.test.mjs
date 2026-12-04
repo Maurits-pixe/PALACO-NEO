@@ -1,3 +1,4 @@
+import {signerTransition074Payload,verifySignerTransition074} from '../src/cas-receipt-custodian-signer-transition.mjs';
 import {custodianHistoricalSignerRosterDigest,verifyCustodianHistoricalSignerContinuity} from '../src/cas-receipt-custodian-signer-continuity.mjs';
 import {custodianHistoryAttestationPayload,custodianHistoryAttestationHash,verifyCustodianHistoryAttestations,INITIAL_CUSTODIAN_HISTORY_ATTESTATION_POSITION as genesis072} from '../src/cas-receipt-custodian-history-attestations.mjs';
 import test from 'node:test';
@@ -281,4 +282,102 @@ test('NEO-073 original transition evidence tampering remains HOLD',()=>{
 test('NEO-073 signer roster attestation mismatch is HOLD',()=>{
  const f=fixture073();f.checkpoints[1].attestations.pop();
  assert.equal(check073(f).reason,'NEO_073_SIGNER_ROSTER_ATTESTATION_MISMATCH');
+});
+
+function fixture074(){
+ const f=fixture073(),incoming=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.signerTrust[0]},{
+  namespace,custodianId:'external-074-new',publicKeyPem:pem(incoming),status:'ACTIVE'}];
+ const proposal={schema:'NEO-074-SIGNER-TRANSITION-v1',namespace,
+  transitionId:'transition-074-001',
+  checkpointFloor:{count:f.checkpoints.length,head:f.checkpoints.at(-1).hash},
+  previousRosterDigest:f.trustedRosterPin.digest,
+  proposedRosterDigest:custodianHistoricalSignerRosterDigest(namespace,newRoster),
+  action:'PROPOSE_SIGNER_TRANSITION_HOLD'};
+ const reviewers=f.trusted.reviewerTrust.map(x=>({...x}));
+ const endorsement=(role,signerId,k)=>({role,signerId,signature:sign(null,
+  signerTransition074Payload(proposal,role,signerId),k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.signers.map(([id,k])=>endorsement('OLD_ATTESTER',id,k)),
+  endorsement('NEW_ATTESTER',f.signers[0][0],f.signers[0][1]),
+  endorsement('NEW_ATTESTER','external-074-new',incoming),
+  endorsement('OWNER','owner-071',f.owner),
+  endorsement('SECURITY','security-071',f.security)];
+ return {...f,newRoster,proposal,reviewers,attestations,incoming};
+}
+const check074=f=>verifySignerTransition074(f.rows,f.trusted,f.checkpoints,
+ f.signerSnapshots,f.trustedRosterPin,f.checkpointFloor||genesis072,
+ f.proposal,f.newRoster,f.attestations,f.reviewers);
+test('NEO-074 all former and proposed signers with OWNER/SECURITY verify HOLD',()=>{
+ const r=check074(fixture074());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'SIGNER_TRANSITION_EVIDENCE_VERIFIED_HOLD');
+});
+test('NEO-074 old signer missing denies quorum',()=>{
+ const f=fixture074();f.attestations.shift();
+ assert.equal(check074(f).reason,'NEO_074_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-074 proposed signer missing denies quorum',()=>{
+ const f=fixture074();f.attestations.splice(3,1);
+ assert.equal(check074(f).reason,'NEO_074_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-074 missing SECURITY signature denies quorum',()=>{
+ const f=fixture074();f.attestations.pop();
+ assert.equal(check074(f).reason,'NEO_074_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-074 forged incoming signer is denied',()=>{
+ const f=fixture074();f.attestations[3].signature=sign(null,
+  signerTransition074Payload(f.proposal,'NEW_ATTESTER','external-074-new'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check074(f).reason,'NEO_074_FORGED_ATTESTATION');
+});
+test('NEO-074 attacker selected reviewer key not independently pinned',()=>{
+ const f=fixture074(),other=generateKeyPairSync('ed25519');
+ f.reviewers[0].publicKeyPem=pem(other);
+ assert.equal(check074(f).reason,'NEO_074_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-074 reviewer cannot reuse a custodian key',()=>{
+ const f=fixture074();f.reviewers[0].publicKeyPem=f.signerTrust[0].publicKeyPem;
+ assert.equal(check074(f).reason,'NEO_074_NONINDEPENDENT_REVIEWER');
+});
+test('NEO-074 duplicate endorsement cannot satisfy independent signer',()=>{
+ const f=fixture074();f.attestations[1]={...f.attestations[0]};
+ assert.equal(check074(f).reason,'NEO_074_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-074 changed external checkpoint head is refused',()=>{
+ const f=fixture074();f.proposal.checkpointFloor.head='f'.repeat(64);
+ assert.equal(check074(f).reason,'NEO_074_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-074 changed external signer pin refused by upstream NEO-073',()=>{
+ const f=fixture074();f.trustedRosterPin.digest='f'.repeat(64);
+ assert.match(check074(f).reason,/^NEO_073_/);
+});
+test('NEO-074 altered proposed signer key changes roster commitment',()=>{
+ const f=fixture074();f.newRoster[1].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check074(f).reason,'NEO_074_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-074 cannot disguise an unchanged roster as a transition',()=>{
+ const f=fixture074();f.proposal.proposedRosterDigest=f.proposal.previousRosterDigest;
+ assert.equal(check074(f).reason,'INVALID_NEO_074_INPUT');
+});
+test('NEO-074 malformed approval proposal remains HOLD',()=>{
+ const f=fixture074();f.proposal.action='ACTIVATE';
+ assert.equal(check074(f).reason,'INVALID_NEO_074_INPUT');
+});
+test('NEO-074 upstream historical forgery is refused before transition review',()=>{
+ const f=fixture074();f.rows[0].hash='f'.repeat(64);
+ assert.match(check074(f).reason,/^NEO_073_/);
+});
+test('NEO-074 signer attestation order does not impact verification',()=>{
+ const f=fixture074();f.attestations.reverse();
+ assert.equal(check074(f).ok,true);
+});
+test('NEO-074 revoked independent reviewer is denied',()=>{
+ const f=fixture074();f.reviewers[0].status='REVOKED';
+ assert.equal(check074(f).reason,'NEO_074_INVALID_REVIEWER');
+});
+test('NEO-074 independent checkpoint floor fork is rejected upstream',()=>{
+ const f=fixture074();f.checkpointFloor={count:1,head:'f'.repeat(64)};
+ assert.match(check074(f).reason,/^NEO_073_/);
 });
