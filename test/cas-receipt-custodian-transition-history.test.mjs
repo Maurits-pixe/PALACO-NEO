@@ -1,3 +1,4 @@
+import {conflictCustodyPrefixDigest,conflictCustodyCheckpointPayload,conflictCustodyCheckpointHash,conflictCustodyCheckpointSignerDigest,verifyConflictCustodyCheckpoints,INITIAL_CONFLICT_CUSTODY_CHECKPOINT_POSITION as genesis078} from '../src/cas-receipt-conflict-custody-checkpoints.mjs';
 import {signerConflictCustodyLedgerEntryHash,verifySignerConflictCustodyLedger,INITIAL_SIGNER_CONFLICT_CUSTODY_LEDGER_POSITION as genesis077} from '../src/cas-receipt-signer-conflict-custody-ledger.mjs';
 import {createHash} from 'node:crypto';
 import {signerTransitionConflictDigest,signerConflictAttestationPayload,verifySignerTransitionConflict} from '../src/cas-receipt-signer-conflict-attestations.mjs';
@@ -703,4 +704,109 @@ test('NEO-077 corrupted incident identity is refused fail-closed',()=>{
 test('NEO-077 missing external floor is refused',()=>{
  const f=custodyLedgerFixture077();f.ledgerFloor={count:1,head:'bad'};
  assert.equal(check077(f).reason,'INVALID_NEO_077_INPUT');
+});
+
+function custodyCheckpointFixture078(){
+ const f=custodyLedgerFixture077();
+ const signerKeys=[['archive-078-a',generateKeyPairSync('ed25519')],
+  ['archive-078-b',generateKeyPairSync('ed25519')]];
+ const signerTrust=signerKeys.map(([custodianId,k])=>({namespace,custodianId,
+  publicKeyPem:pem(k),status:'ACTIVE'}));
+ const trust={namespace,signerDigest:conflictCustodyCheckpointSignerDigest(namespace,
+  signerTrust)};
+ const ledgerFloor=f.ledgerFloor||genesis077;
+ const verified=verifySignerConflictCustodyLedger(f.ledger,f.context,ledgerFloor);
+ assert.equal(verified.ok,true);
+ const body={schema:'NEO-078-CONFLICT-CUSTODY-CHECKPOINT-v1',namespace,
+  checkpointId:'checkpoint-078-001',sequence:1,previousHash:genesis078.head,
+  ledgerPosition:verified.candidate.position,
+  ledgerConflictDigest:conflictCustodyPrefixDigest(verified.candidate.verified)};
+ const attestations=signerKeys.map(([custodianId,k])=>({custodianId,
+  signature:sign(null,conflictCustodyCheckpointPayload(body,custodianId),
+   k.privateKey).toString('base64')}));
+ const entry={body,attestations,hash:conflictCustodyCheckpointHash(body,attestations)};
+ return {...f,signerTrust,signerKeys,trust,ledgerFloor,checkpoints:[entry]};
+}
+const check078=f=>verifyConflictCustodyCheckpoints(f.ledger,f.context,f.ledgerFloor,
+ f.checkpoints,f.signerTrust,f.trust,f.checkpointFloor078||genesis078);
+test('NEO-078 two independently signed custody checkpoint attestations verify HOLD',()=>{
+ const r=check078(custodyCheckpointFixture078());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_CONFLICT_CUSTODY_CHECKPOINTS_VERIFIED_HOLD');
+ assert.equal(r.candidate.ledgerPosition.count,1);
+});
+test('NEO-078 externally pinned exact checkpoint root verifies',()=>{
+ const f=custodyCheckpointFixture078();
+ f.checkpointFloor078={count:1,head:f.checkpoints[0].hash};
+ assert.equal(check078(f).ok,true);
+});
+test('NEO-078 independently pinned checkpoint detects fork',()=>{
+ const f=custodyCheckpointFixture078();
+ f.checkpointFloor078={count:1,head:'f'.repeat(64)};
+ assert.equal(check078(f).reason,'NEO_078_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-078 missing checkpoint below external floor is rollback HOLD',()=>{
+ const f=custodyCheckpointFixture078();
+ f.checkpointFloor078={count:1,head:f.checkpoints[0].hash};
+ f.checkpoints=[];
+ assert.equal(check078(f).reason,'INVALID_NEO_078_INPUT_OR_ROLLBACK');
+});
+test('NEO-078 missing signature cannot satisfy independent custodian quorum',()=>{
+ const f=custodyCheckpointFixture078();f.checkpoints[0].attestations.pop();
+ assert.equal(check078(f).reason,'NEO_078_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-078 duplicate custodian signature cannot substitute unique approval',()=>{
+ const f=custodyCheckpointFixture078();
+ f.checkpoints[0].attestations[1]={...f.checkpoints[0].attestations[0]};
+ assert.equal(check078(f).reason,'NEO_078_INVALID_OR_DUPLICATE_SIGNER');
+});
+test('NEO-078 forged external Ed25519 witness is rejected',()=>{
+ const f=custodyCheckpointFixture078(),b=f.checkpoints[0].body;
+ f.checkpoints[0].attestations[0].signature=sign(null,
+  conflictCustodyCheckpointPayload(b,'archive-078-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check078(f).reason,'NEO_078_FORGED_CHECKPOINT_SIGNATURE');
+});
+test('NEO-078 independent checkpoint attester must not reuse NEO-076 custodian key',()=>{
+ const f=custodyCheckpointFixture078();
+ f.signerTrust[0].publicKeyPem=f.custodianTrust[0].publicKeyPem;
+ f.trust.signerDigest=conflictCustodyCheckpointSignerDigest(namespace,f.signerTrust);
+ assert.equal(check078(f).reason,'NEO_078_NONINDEPENDENT_CHECKPOINT_SIGNER');
+});
+test('NEO-078 independently pinned signer roster cannot silently change',()=>{
+ const f=custodyCheckpointFixture078();
+ f.signerTrust[0].publicKeyPem=pem(generateKeyPairSync('ed25519'));
+ assert.equal(check078(f).reason,'NEO_078_EXTERNAL_SIGNER_ROOT_MISMATCH');
+});
+test('NEO-078 revoked external signer rejected',()=>{
+ const f=custodyCheckpointFixture078();f.signerTrust[0].status='REVOKED';
+ assert.equal(check078(f).reason,'NEO_078_INVALID_SIGNER_ROOT');
+});
+test('NEO-078 duplicate external Ed25519 signer keys rejected',()=>{
+ const f=custodyCheckpointFixture078();
+ f.signerTrust[1].publicKeyPem=f.signerTrust[0].publicKeyPem;
+ assert.equal(check078(f).reason,'NEO_078_INVALID_SIGNER_ROOT');
+});
+test('NEO-078 upstream NEO-077 ledger corruption denied before checkpoint validation',()=>{
+ const f=custodyCheckpointFixture078();f.ledger[0].hash='f'.repeat(64);
+ assert.match(check078(f).reason,/^NEO_077_/);
+});
+test('NEO-078 changed covered conflict evidence digest is refused',()=>{
+ const f=custodyCheckpointFixture078();
+ f.checkpoints[0].body.ledgerConflictDigest='f'.repeat(64);
+ assert.equal(check078(f).reason,'NEO_078_LEDGER_COMMITMENT_MISMATCH');
+});
+test('NEO-078 changed checkpoint SHA-256 entry commitment rejected',()=>{
+ const f=custodyCheckpointFixture078();f.checkpoints[0].hash='f'.repeat(64);
+ assert.equal(check078(f).reason,'NEO_078_CHECKPOINT_HASH_MISMATCH');
+});
+test('NEO-078 signer attestation order does not change checkpoint hash',()=>{
+ const f=custodyCheckpointFixture078(),row=f.checkpoints[0],original=row.hash;
+ row.attestations.reverse();f.signerTrust.reverse();
+ assert.equal(conflictCustodyCheckpointHash(row.body,row.attestations),original);
+ assert.equal(check078(f).ok,true);
+});
+test('NEO-078 rejects unattested complete ledger',()=>{
+ const f=custodyCheckpointFixture078();f.checkpoints=[];
+ assert.equal(check078(f).reason,'NEO_078_UNATTESTED_LEDGER_SUFFIX');
 });
