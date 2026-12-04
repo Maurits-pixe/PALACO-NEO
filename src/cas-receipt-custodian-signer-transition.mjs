@@ -14,6 +14,8 @@ const sig=x=>typeof x==='string'&&/^[A-Za-z0-9+/]{86}==$/.test(x)&&
  Buffer.from(x,'base64').toString('base64')===x;
 const pos=x=>exact(x,['count','head'])&&Number.isSafeInteger(x.count)&&
  x.count>=1&&x.count<=64&&hex(x.head);
+const floorPosition=x=>exact(x,['count','head'])&&Number.isSafeInteger(x.count)&&
+ x.count>=0&&x.count<=64&&hex(x.head);
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 const roles=['OLD_ATTESTER','NEW_ATTESTER','OWNER','SECURITY'];
 const bodyKeys=['schema','namespace','transitionId','checkpointFloor','previousRosterDigest',
@@ -64,7 +66,7 @@ export function verifySignerTransition074(history,historyTrust,checkpoints,
  if(!exact(proposal,bodyKeys)||!validBody(proposal)||
     !exact(trustedRosterPin,['namespace','digest'])||
     !hex(trustedRosterPin.digest)||trustedRosterPin.namespace!==proposal.namespace||
-    !pos(checkpointFloor)||!Array.isArray(signerSnapshots)||!Array.isArray(attestations)||
+    !floorPosition(checkpointFloor)||!Array.isArray(signerSnapshots)||!Array.isArray(attestations)||
     !Array.isArray(reviewers)||reviewers.length!==2)
   return fail('INVALID_NEO_074_INPUT');
  const upstream=verifyCustodianHistoricalSignerContinuity(history,historyTrust,
