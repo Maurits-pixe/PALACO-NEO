@@ -68,7 +68,8 @@ export function verifyCustodianTransitionEvidence(body,oldRoster,newRoster,
  if(!previous||!proposed)return fail('INVALID_NEO_070_ROSTER');
  if(previous.digest!==trusted.rosterDigest||previous.digest!==body.previousRosterDigest||
     body.proposedRosterDigest!==proposed.digest||
-    JSON.stringify(body.checkpointFloor)!==JSON.stringify(trusted.checkpointFloor))
+    body.checkpointFloor.count!==trusted.checkpointFloor.count||
+    body.checkpointFloor.head!==trusted.checkpointFloor.head)
   return fail('NEO_070_INDEPENDENT_PIN_MISMATCH');
  if(!exact(trusted.checkpointFloor,['count','head'])||
     body.sequence!==trusted.checkpointFloor.count+1)
