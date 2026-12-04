@@ -1,3 +1,4 @@
+import {custodianHistoryAttestationPayload,custodianHistoryAttestationHash,verifyCustodianHistoryAttestations,INITIAL_CUSTODIAN_HISTORY_ATTESTATION_POSITION as genesis072} from '../src/cas-receipt-custodian-history-attestations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
@@ -113,4 +114,91 @@ test('NEO-071 never treats empty evidence as independent authorization',()=>{
 test('NEO-071 reviewer revocation fails the historical validation',()=>{
  const f=fixture();f.trusted.reviewerTrust[0].status='REVOKED';
  assert.equal(check(f).reason,'NEO_070_NEO_070_INVALID_REVIEWER');
+});
+
+function fixture072(){
+ const f=fixture(),first=generateKeyPairSync('ed25519'),second=generateKeyPairSync('ed25519');
+ const signers=[['external-072-a',first],['external-072-b',second]];
+ const signerTrust=signers.map(([custodianId,k])=>({namespace,custodianId,
+  publicKeyPem:pem(k),status:'ACTIVE'}));
+ const checkpoints=[];let prior=genesis072.head;
+ for(let i=0;i<f.rows.length;i++){
+  const row=f.rows[i],body={schema:'NEO-072-HISTORY-ATTESTATION-v1',namespace,
+   checkpointId:'attestation-072-'+(i+1),sequence:i+1,previousHash:prior,
+   historyPosition:{count:i+1,head:row.hash},
+   rosterDigest:row.body.proposedRosterDigest};
+  const attestations=signers.map(([custodianId,k])=>({custodianId,signature:sign(null,
+   custodianHistoryAttestationPayload(body,custodianId),k.privateKey).toString('base64')}));
+  const hash=custodianHistoryAttestationHash(body,attestations);
+  checkpoints.push({body,attestations,hash});prior=hash;
+ }
+ return {...f,checkpoints,signerTrust,signers};
+}
+const check072=f=>verifyCustodianHistoryAttestations(f.rows,f.trusted,
+ f.checkpoints,f.signerTrust,f.checkpointFloor||genesis072);
+test('NEO-072 independent signed historical checkpoint chain verifies HOLD',()=>{
+ const f=fixture072(),r=check072(f);
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.candidate.position.count,2);
+});
+test('NEO-072 pinned checkpoint floor verifies exact first hash',()=>{
+ const f=fixture072();f.checkpointFloor={count:1,head:f.checkpoints[0].hash};
+ assert.equal(check072(f).ok,true);
+});
+test('NEO-072 independent floor detects checkpoint fork',()=>{
+ const f=fixture072();f.checkpointFloor={count:1,head:'f'.repeat(64)};
+ assert.equal(check072(f).reason,'NEO_072_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-072 truncation below independently trusted floor fails closed',()=>{
+ const f=fixture072();f.checkpointFloor={count:2,head:f.checkpoints[1].hash};
+ f.checkpoints.pop();
+ assert.equal(check072(f).reason,'NEO_072_ROLLBACK');
+});
+test('NEO-072 unattested suffix cannot be accepted',()=>{
+ const f=fixture072();f.checkpoints.pop();
+ assert.equal(check072(f).reason,'NEO_072_UNATTESTED_HISTORY_SUFFIX');
+});
+test('NEO-072 predecessor tampering breaks checkpoint linkage',()=>{
+ const f=fixture072();f.checkpoints[1].body.previousHash='f'.repeat(64);
+ assert.equal(check072(f).reason,'NEO_072_BROKEN_CHECKPOINT_CHAIN');
+});
+test('NEO-072 original NEO-071 proof tampering is rejected',()=>{
+ const f=fixture072();f.rows[0].hash='f'.repeat(64);
+ assert.match(check072(f).reason,/^NEO_071_/);
+});
+test('NEO-072 forged independent attester signature is rejected',()=>{
+ const f=fixture072(),body=f.checkpoints[0].body;
+ f.checkpoints[0].attestations[0].signature=sign(null,
+  custodianHistoryAttestationPayload(body,'external-072-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check072(f).reason,'NEO_072_FORGED_ATTESTATION');
+});
+test('NEO-072 duplicate custodian signature cannot satisfy quorum',()=>{
+ const f=fixture072();f.checkpoints[0].attestations[1]=
+  {...f.checkpoints[0].attestations[0]};
+ assert.equal(check072(f).reason,'NEO_072_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-072 existing reviewer key cannot act as independent attester',()=>{
+ const f=fixture072();f.signerTrust[0].publicKeyPem=f.trusted.reviewerTrust[0].publicKeyPem;
+ assert.equal(check072(f).reason,'NEO_072_NONINDEPENDENT_ATTESTER');
+});
+test('NEO-072 historical custodian key cannot act as independent attester',()=>{
+ const f=fixture072();f.signerTrust[0].publicKeyPem=f.rows[0].oldRoster[0].publicKeyPem;
+ assert.equal(check072(f).reason,'NEO_072_NONINDEPENDENT_ATTESTER');
+});
+test('NEO-072 duplicate checkpoint ID is rejected',()=>{
+ const f=fixture072();f.checkpoints[1].body.checkpointId=f.checkpoints[0].body.checkpointId;
+ assert.equal(check072(f).reason,'NEO_072_REPLAYED_CHECKPOINT');
+});
+test('NEO-072 revoked independent attester is denied',()=>{
+ const f=fixture072();f.signerTrust[0].status='REVOKED';
+ assert.equal(check072(f).reason,'NEO_072_INVALID_SIGNER_ROSTER');
+});
+test('NEO-072 attestation order does not affect checkpoint commitment',()=>{
+ const f=fixture072();f.checkpoints[1].attestations.reverse();
+ assert.equal(check072(f).ok,true);
+});
+test('NEO-072 incorrect history head is refused despite valid signing structure',()=>{
+ const f=fixture072();f.checkpoints[1].body.historyPosition.head='f'.repeat(64);
+ assert.equal(check072(f).reason,'NEO_072_HISTORY_COMMITMENT_MISMATCH');
 });
