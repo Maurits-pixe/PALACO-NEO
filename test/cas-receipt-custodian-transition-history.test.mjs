@@ -1,3 +1,4 @@
+import {custodianHistoricalSignerRosterDigest,verifyCustodianHistoricalSignerContinuity} from '../src/cas-receipt-custodian-signer-continuity.mjs';
 import {custodianHistoryAttestationPayload,custodianHistoryAttestationHash,verifyCustodianHistoryAttestations,INITIAL_CUSTODIAN_HISTORY_ATTESTATION_POSITION as genesis072} from '../src/cas-receipt-custodian-history-attestations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -201,4 +202,83 @@ test('NEO-072 attestation order does not affect checkpoint commitment',()=>{
 test('NEO-072 incorrect history head is refused despite valid signing structure',()=>{
  const f=fixture072();f.checkpoints[1].body.historyPosition.head='f'.repeat(64);
  assert.equal(check072(f).reason,'NEO_072_HISTORY_COMMITMENT_MISMATCH');
+});
+
+function fixture073(){
+ const f=fixture072();
+ const signerSnapshots=f.checkpoints.map(()=>f.signerTrust.map(t=>({...t})));
+ const trustedRosterPin={namespace,
+  digest:custodianHistoricalSignerRosterDigest(namespace,f.signerTrust)};
+ return {...f,signerSnapshots,trustedRosterPin};
+}
+const check073=f=>verifyCustodianHistoricalSignerContinuity(f.rows,f.trusted,
+ f.checkpoints,f.signerSnapshots,f.trustedRosterPin,f.checkpointFloor||genesis072);
+test('NEO-073 complete signed checkpoint signer history verifies HOLD',()=>{
+ const r=check073(fixture073());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'HISTORICAL_SIGNER_CONTINUITY_VERIFIED_HOLD');
+});
+test('NEO-073 roster presentation order does not change pinned identity digest',()=>{
+ const f=fixture073();f.signerSnapshots[1].reverse();
+ assert.equal(check073(f).ok,true);
+});
+test('NEO-073 externally pinned key digest detects silent key replacement',()=>{
+ const f=fixture073();f.signerSnapshots[1][0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check073(f).reason,'NEO_073_UNAPPROVED_SIGNER_ROSTER_CHANGE');
+});
+test('NEO-073 externally pinned identity digest detects signer rename',()=>{
+ const f=fixture073();f.signerSnapshots[1][0].custodianId='reassigned-073';
+ assert.equal(check073(f).reason,'NEO_073_UNAPPROVED_SIGNER_ROSTER_CHANGE');
+});
+test('NEO-073 refuses missing signer in historical roster',()=>{
+ const f=fixture073();f.signerSnapshots[1].pop();
+ assert.equal(check073(f).reason,'NEO_073_INVALID_HISTORICAL_ROSTER');
+});
+test('NEO-073 refuses extra unapproved custodian in history',()=>{
+ const f=fixture073();f.signerSnapshots[1].push({namespace,
+  custodianId:'external-073-extra',
+  publicKeyPem:pem(generateKeyPairSync('ed25519')),status:'ACTIVE'});
+ assert.equal(check073(f).reason,'NEO_073_UNAPPROVED_SIGNER_ROSTER_CHANGE');
+});
+test('NEO-073 two different IDs may not share one public key',()=>{
+ const f=fixture073();
+ f.signerSnapshots[1][1].publicKeyPem=f.signerSnapshots[1][0].publicKeyPem;
+ assert.equal(check073(f).reason,'NEO_073_INVALID_HISTORICAL_ROSTER');
+});
+test('NEO-073 revoked custodian cannot appear as active historic signer',()=>{
+ const f=fixture073();f.signerSnapshots[0][0].status='REVOKED';
+ assert.equal(check073(f).reason,'NEO_073_INVALID_HISTORICAL_ROSTER');
+});
+test('NEO-073 missing independent external signer pin is HOLD',()=>{
+ const f=fixture073();f.trustedRosterPin=null;
+ assert.equal(check073(f).reason,'INVALID_NEO_073_INPUT');
+});
+test('NEO-073 forged original NEO-072 signature remains HOLD',()=>{
+ const f=fixture073();
+ f.checkpoints[0].attestations[0].signature=sign(null,
+  custodianHistoryAttestationPayload(f.checkpoints[0].body,'external-072-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check073(f).reason,'NEO_072_NEO_072_FORGED_ATTESTATION');
+});
+test('NEO-073 externally pinned checkpoint floor rejects history fork',()=>{
+ const f=fixture073();
+ f.checkpointFloor={count:1,head:'f'.repeat(64)};
+ assert.equal(check073(f).reason,'NEO_072_NEO_072_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-073 disallows signer snapshot omissions',()=>{
+ const f=fixture073();f.signerSnapshots.pop();
+ assert.equal(check073(f).reason,'INVALID_NEO_073_INPUT');
+});
+test('NEO-073 refuses invalid or non-Ed25519 historical keys',()=>{
+ const f=fixture073();f.signerSnapshots[1][0].publicKeyPem='not-a-key';
+ assert.equal(check073(f).reason,'NEO_073_INVALID_HISTORICAL_ROSTER');
+});
+test('NEO-073 original transition evidence tampering remains HOLD',()=>{
+ const f=fixture073();f.rows[0].hash='f'.repeat(64);
+ assert.match(check073(f).reason,/^NEO_072_NEO_071_/);
+});
+test('NEO-073 signer roster attestation mismatch is HOLD',()=>{
+ const f=fixture073();f.checkpoints[1].attestations.pop();
+ assert.equal(check073(f).reason,'NEO_073_SIGNER_ROSTER_ATTESTATION_MISMATCH');
 });
