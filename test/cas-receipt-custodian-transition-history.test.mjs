@@ -1,3 +1,4 @@
+import {signerConflictCustodyLedgerEntryHash,verifySignerConflictCustodyLedger,INITIAL_SIGNER_CONFLICT_CUSTODY_LEDGER_POSITION as genesis077} from '../src/cas-receipt-signer-conflict-custody-ledger.mjs';
 import {createHash} from 'node:crypto';
 import {signerTransitionConflictDigest,signerConflictAttestationPayload,verifySignerTransitionConflict} from '../src/cas-receipt-signer-conflict-attestations.mjs';
 import {signerProposalRegisterEntryHash,verifySignerProposalRegister,INITIAL_SIGNER_PROPOSAL_REGISTER_POSITION as genesis075} from '../src/cas-receipt-signer-proposal-register.mjs';
@@ -610,4 +611,96 @@ test('NEO-076 original NEO-071 proof tampering is refused before conflict adjudi
 test('NEO-076 independent attestation order does not change signature verification',()=>{
  const f=conflictFixture076();f.attestations.reverse();f.custodianTrust.reverse();
  assert.equal(check076(f).ok,true);
+});
+
+function custodyLedgerFixture077(){
+ const f=conflictFixture076();
+ const ledgerEntry=(source,sequence=1,previousHash=genesis077.head)=>{
+  const row={sequence,previousHash,first:source.first,second:source.second,
+   body:source.body,custodianTrust:source.custodianTrust,
+   attestations:source.attestations,independentCustodyPin:source.independentCustodyPin};
+  return {...row,hash:signerConflictCustodyLedgerEntryHash(sequence,previousHash,
+   row.first,row.second,row.body,row.custodianTrust,row.attestations,
+   row.independentCustodyPin)};
+ };
+ return {...f,ledgerEntry,ledger:[ledgerEntry(f)]};
+}
+const check077=f=>verifySignerConflictCustodyLedger(f.ledger,f.context,
+ f.ledgerFloor||genesis077);
+test('NEO-077 independently signed conflict ledger verifies HOLD, no authorization',()=>{
+ const r=check077(custodyLedgerFixture077());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_CONFLICT_CUSTODY_LEDGER_VERIFIED_HOLD');
+ assert.equal(r.candidate.position.count,1);
+});
+test('NEO-077 independent exact ledger floor is accepted',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledgerFloor={count:1,head:f.ledger[0].hash};
+ assert.equal(check077(f).ok,true);
+});
+test('NEO-077 different externally trusted head detects fork',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledgerFloor={count:1,head:'f'.repeat(64)};
+ assert.equal(check077(f).reason,'NEO_077_EXTERNAL_LEDGER_FORK');
+});
+test('NEO-077 dropping externally pinned incident is rollback HOLD',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledgerFloor={count:1,head:f.ledger[0].hash};
+ f.ledger=[];
+ assert.equal(check077(f).reason,'NEO_077_LEDGER_ROLLBACK');
+});
+test('NEO-077 altered predecessor digest is refused',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledger[0].previousHash='f'.repeat(64);
+ assert.equal(check077(f).reason,'NEO_077_BROKEN_LEDGER_CHAIN');
+});
+test('NEO-077 altered ledger commitment is refused',()=>{
+ const f=custodyLedgerFixture077();f.ledger[0].hash='f'.repeat(64);
+ assert.equal(check077(f).reason,'NEO_077_TAMPERED_LEDGER_ENTRY');
+});
+test('NEO-077 repeated incident ID refuses replay in second ledger entry',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledger.push(f.ledgerEntry(f,2,f.ledger[0].hash));
+ assert.equal(check077(f).reason,'NEO_077_REPLAYED_INCIDENT_ID');
+});
+test('NEO-077 same conflict evidence with fresh incident ID remains replay HOLD',()=>{
+ const f=custodyLedgerFixture077();
+ const next={...f,body:{...f.body,incidentId:'conflict-077-replayed'}};
+ next.attestations=f.custodyKeys.map(([custodianId,k])=>({custodianId,
+  signature:sign(null,signerConflictAttestationPayload(next.body,custodianId),
+   k.privateKey).toString('base64')}));
+ f.ledger.push(f.ledgerEntry(next,2,f.ledger[0].hash));
+ assert.equal(check077(f).reason,'NEO_077_REPLAYED_CONFLICT_EVIDENCE');
+});
+test('NEO-077 changed forensic custodian signature fails upstream verification',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledger[0].attestations[0].signature=
+  sign(null,signerConflictAttestationPayload(f.body,'forensic-076-a'),
+   generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check077(f).reason,'NEO_076_NEO_076_FORGED_CUSTODY_ATTESTATION');
+});
+test('NEO-077 changed original historical evidence is refused upstream',()=>{
+ const f=custodyLedgerFixture077();f.context.history[0].hash='f'.repeat(64);
+ assert.match(check077(f).reason,/^NEO_076_/);
+});
+test('NEO-077 changed independent custodian root is refused',()=>{
+ const f=custodyLedgerFixture077();
+ f.ledger[0].independentCustodyPin.custodianKeysDigest='f'.repeat(64);
+ assert.equal(check077(f).reason,'NEO_076_NEO_076_EXTERNAL_CUSTODY_PIN_MISMATCH');
+});
+test('NEO-077 custodian and attestation array order do not alter entry digest',()=>{
+ const f=custodyLedgerFixture077(),row=f.ledger[0],original=row.hash;
+ row.custodianTrust.reverse();row.attestations.reverse();
+ assert.equal(signerConflictCustodyLedgerEntryHash(row.sequence,row.previousHash,
+  row.first,row.second,row.body,row.custodianTrust,row.attestations,
+  row.independentCustodyPin),original);
+ assert.equal(check077(f).ok,true);
+});
+test('NEO-077 corrupted incident identity is refused fail-closed',()=>{
+ const f=custodyLedgerFixture077();f.ledger[0].body.incidentId='';
+ assert.equal(check077(f).reason,'NEO_077_INVALID_INCIDENT');
+});
+test('NEO-077 missing external floor is refused',()=>{
+ const f=custodyLedgerFixture077();f.ledgerFloor={count:1,head:'bad'};
+ assert.equal(check077(f).reason,'INVALID_NEO_077_INPUT');
 });
