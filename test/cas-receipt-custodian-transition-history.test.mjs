@@ -1,3 +1,4 @@
+import {signerProposalRegisterEntryHash,verifySignerProposalRegister,INITIAL_SIGNER_PROPOSAL_REGISTER_POSITION as genesis075} from '../src/cas-receipt-signer-proposal-register.mjs';
 import {signerTransition074Payload,verifySignerTransition074} from '../src/cas-receipt-custodian-signer-transition.mjs';
 import {custodianHistoricalSignerRosterDigest,verifyCustodianHistoricalSignerContinuity} from '../src/cas-receipt-custodian-signer-continuity.mjs';
 import {custodianHistoryAttestationPayload,custodianHistoryAttestationHash,verifyCustodianHistoryAttestations,INITIAL_CUSTODIAN_HISTORY_ATTESTATION_POSITION as genesis072} from '../src/cas-receipt-custodian-history-attestations.mjs';
@@ -380,4 +381,103 @@ test('NEO-074 revoked independent reviewer is denied',()=>{
 test('NEO-074 independent checkpoint floor fork is rejected upstream',()=>{
  const f=fixture074();f.checkpointFloor={count:1,head:'f'.repeat(64)};
  assert.match(check074(f).reason,/^NEO_073_/);
+});
+
+function proposalRegisterFixture075(){
+ const f=fixture074();
+ const context={history:f.rows,historyTrust:f.trusted,checkpoints:f.checkpoints,
+  signerSnapshots:f.signerSnapshots,trustedRosterPin:f.trustedRosterPin,
+  checkpointFloor:f.checkpointFloor||genesis072};
+ const entry=(proposal,attestations,prev=genesis075.head,sequence=1,
+   newRoster=f.newRoster,reviewers=f.reviewers)=>{
+  const row={sequence,previousHash:prev,proposal,newRoster,attestations,reviewers};
+  return {...row,hash:signerProposalRegisterEntryHash(sequence,prev,proposal,
+   newRoster,attestations,reviewers)};
+ };
+ const first=entry(f.proposal,f.attestations);
+ const secondProposal={...f.proposal,transitionId:'transition-075-second'};
+ const reSign=(role,signerId,k)=>({role,signerId,signature:sign(null,
+  signerTransition074Payload(secondProposal,role,signerId),k.privateKey).toString('base64')});
+ const secondAtt=[
+  ...f.signers.map(([id,k])=>reSign('OLD_ATTESTER',id,k)),
+  reSign('NEW_ATTESTER',f.signers[0][0],f.signers[0][1]),
+  reSign('NEW_ATTESTER','external-074-new',f.incoming),
+  reSign('OWNER','owner-071',f.owner),
+  reSign('SECURITY','security-071',f.security)];
+ const second=entry(secondProposal,secondAtt,first.hash,2);
+ return {...f,context,entries:[first,second],entry,secondProposal,secondAtt};
+}
+const check075=f=>verifySignerProposalRegister(f.entries,f.context,
+ f.registerFloor||genesis075);
+test('NEO-075 signed proposal history verifies without authorizing activation',()=>{
+ const r=check075(proposalRegisterFixture075());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'SIGNER_PROPOSAL_REGISTER_VERIFIED_HOLD');
+ assert.equal(r.candidate.position.count,2);
+});
+test('NEO-075 independently pinned exact first entry head is accepted',()=>{
+ const f=proposalRegisterFixture075();
+ f.registerFloor={count:1,head:f.entries[0].hash};
+ assert.equal(check075(f).ok,true);
+});
+test('NEO-075 external register floor blocks replacement fork',()=>{
+ const f=proposalRegisterFixture075();f.registerFloor={count:1,head:'f'.repeat(64)};
+ assert.equal(check075(f).reason,'NEO_075_EXTERNAL_REGISTER_FORK');
+});
+test('NEO-075 external floor blocks truncated evidence suffix',()=>{
+ const f=proposalRegisterFixture075();f.registerFloor={count:2,head:f.entries[1].hash};
+ f.entries.pop();
+ assert.equal(check075(f).reason,'NEO_075_REGISTER_ROLLBACK');
+});
+test('NEO-075 replay of prior transition ID is rejected',()=>{
+ const f=proposalRegisterFixture075();
+ f.entries[1].proposal.transitionId=f.entries[0].proposal.transitionId;
+ assert.equal(check075(f).reason,'NEO_075_REPLAYED_TRANSITION_ID');
+});
+test('NEO-075 predecessor rewrite is rejected',()=>{
+ const f=proposalRegisterFixture075();
+ f.entries[1].previousHash='f'.repeat(64);
+ assert.equal(check075(f).reason,'NEO_075_BROKEN_REGISTER_CHAIN');
+});
+test('NEO-075 altered SHA-256 entry commitment rejected',()=>{
+ const f=proposalRegisterFixture075();f.entries[1].hash='f'.repeat(64);
+ assert.equal(check075(f).reason,'NEO_075_TAMPERED_REGISTER_ENTRY');
+});
+test('NEO-075 forged historical Ed25519 endorsement rejected',()=>{
+ const f=proposalRegisterFixture075();
+ f.entries[0].attestations[0].signature=sign(null,
+  signerTransition074Payload(f.entries[0].proposal,'OLD_ATTESTER',
+   f.entries[0].attestations[0].signerId),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check075(f).reason,'NEO_074_NEO_074_FORGED_ATTESTATION');
+});
+test('NEO-075 signed incompatible proposed rosters at same anchor are quarantined',()=>{
+ const f=proposalRegisterFixture075(),other=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.newRoster[0]},{namespace,custodianId:'external-075-rival',
+   publicKeyPem:pem(other),status:'ACTIVE'}];
+ const proposal={...f.secondProposal,
+  proposedRosterDigest:custodianHistoricalSignerRosterDigest(namespace,newRoster)};
+ const signIt=(role,id,k)=>({role,signerId:id,signature:sign(null,
+  signerTransition074Payload(proposal,role,id),k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.signers.map(([id,k])=>signIt('OLD_ATTESTER',id,k)),
+  signIt('NEW_ATTESTER',f.signers[0][0],f.signers[0][1]),
+  signIt('NEW_ATTESTER','external-075-rival',other),
+  signIt('OWNER','owner-071',f.owner),
+  signIt('SECURITY','security-071',f.security)];
+ f.entries[1]=f.entry(proposal,attestations,f.entries[0].hash,2,newRoster);
+ assert.equal(check075(f).reason,'NEO_075_CONFLICTING_SIGNED_PROPOSALS_HOLD');
+});
+test('NEO-075 malformed independent register floor is refused',()=>{
+ const f=proposalRegisterFixture075();f.registerFloor={count:1,head:'bad'};
+ assert.equal(check075(f).reason,'INVALID_NEO_075_INPUT');
+});
+test('NEO-075 tampered upstream checkpoint source always denied',()=>{
+ const f=proposalRegisterFixture075();f.context.history[0].hash='f'.repeat(64);
+ assert.match(check075(f).reason,/^NEO_074_/);
+});
+test('NEO-075 signature and reviewer array presentation order is deterministic',()=>{
+ const f=proposalRegisterFixture075();
+ f.entries[1].attestations.reverse();f.entries[1].reviewers.reverse();
+ assert.equal(check075(f).ok,true);
 });
