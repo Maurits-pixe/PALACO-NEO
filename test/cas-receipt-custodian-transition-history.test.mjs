@@ -2650,11 +2650,11 @@ function fixture097(){
   return {...body,hash:checkpointWitnessSuccessionProposalEntryHash097(
    sequence,prev,proposal,newRoster,attestations,reviewers)};
  };
- return {...f,registerContext093:context,entry097:entry,
-  witnessEntries093:[entry(f.proposal096,f.attestations096)]};
+ return {...f,registerContext097:context,entry097:entry,
+  witnessEntries097:[entry(f.proposal096,f.attestations096)]};
 }
 const check097=f=>verifyCheckpointWitnessSuccessionProposalRegister097(
- f.witnessEntries093,f.registerContext093,f.registerFloor093||genesis097);
+ f.witnessEntries097,f.registerContext097,f.registerFloor097||genesis097);
 function secondSigned097(f,alternative=false){
  const extra=generateKeyPairSync('ed25519');
  const newRoster=alternative?[{...f.witnessRoster094[0]},{namespace,
@@ -2672,7 +2672,7 @@ function secondSigned097(f,alternative=false){
    alternative?extra:f.incoming096),
   signOne('OWNER','owner-071',f.owner),
   signOne('SECURITY','security-071',f.security)];
- return f.entry097(proposal,attestations,f.witnessEntries093[0].hash,2,newRoster);
+ return f.entry097(proposal,attestations,f.witnessEntries097[0].hash,2,newRoster);
 }
 test('NEO-097 fully signed witness proposal history verifies HOLD only',()=>{
  const r=check097(fixture097());
@@ -2681,52 +2681,52 @@ test('NEO-097 fully signed witness proposal history verifies HOLD only',()=>{
  assert.equal(r.candidate.position.count,1);
 });
 test('NEO-097 exact independent first register floor accepted',()=>{
- const f=fixture097();f.registerFloor093={count:1,head:f.witnessEntries093[0].hash};
+ const f=fixture097();f.registerFloor097={count:1,head:f.witnessEntries097[0].hash};
  assert.equal(check097(f).ok,true);
 });
 test('NEO-097 independent floor detects split-view fork',()=>{
- const f=fixture097();f.registerFloor093={count:1,head:'f'.repeat(64)};
+ const f=fixture097();f.registerFloor097={count:1,head:'f'.repeat(64)};
  assert.equal(check097(f).reason,'NEO_097_EXTERNAL_REGISTER_FORK');
 });
 test('NEO-097 register truncation below authenticated floor refused',()=>{
- const f=fixture097();f.registerFloor093={count:1,head:f.witnessEntries093[0].hash};
- f.witnessEntries093=[];
+ const f=fixture097();f.registerFloor097={count:1,head:f.witnessEntries097[0].hash};
+ f.witnessEntries097=[];
  assert.equal(check097(f).reason,'NEO_097_REGISTER_ROLLBACK');
 });
 test('NEO-097 wrong predecessor breaks cryptographic chain',()=>{
- const f=fixture097();f.witnessEntries093[0].previousHash='f'.repeat(64);
+ const f=fixture097();f.witnessEntries097[0].previousHash='f'.repeat(64);
  assert.equal(check097(f).reason,'NEO_097_BROKEN_REGISTER_CHAIN');
 });
 test('NEO-097 modified hash commitment is rejected',()=>{
- const f=fixture097();f.witnessEntries093[0].hash='f'.repeat(64);
+ const f=fixture097();f.witnessEntries097[0].hash='f'.repeat(64);
  assert.equal(check097(f).reason,'NEO_097_TAMPERED_REGISTER_ENTRY');
 });
 test('NEO-097 replayed transition identifier refused',()=>{
- const f=fixture097();f.witnessEntries093.push(
-  f.entry097(f.proposal096,f.attestations096,f.witnessEntries093[0].hash,2));
+ const f=fixture097();f.witnessEntries097.push(
+  f.entry097(f.proposal096,f.attestations096,f.witnessEntries097[0].hash,2));
  assert.equal(check097(f).reason,'NEO_097_REPLAYED_TRANSITION_ID');
 });
 test('NEO-097 duplicate signed witness destination quarantined',()=>{
- const f=fixture097();f.witnessEntries093.push(secondSigned097(f));
+ const f=fixture097();f.witnessEntries097.push(secondSigned097(f));
  assert.equal(check097(f).reason,'NEO_097_DUPLICATE_SIGNED_WITNESS_PROPOSAL');
 });
 test('NEO-097 conflicting signed witness successor quarantined',()=>{
- const f=fixture097();f.witnessEntries093.push(secondSigned097(f,true));
+ const f=fixture097();f.witnessEntries097.push(secondSigned097(f,true));
  assert.equal(check097(f).reason,'NEO_097_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
 });
 test('NEO-097 forged old witness attestation fails full replay',()=>{
- const f=fixture097();f.witnessEntries093[0].attestations[0].signature=
+ const f=fixture097();f.witnessEntries097[0].attestations[0].signature=
   sign(null,checkpointWitnessSuccessionPayload096(f.proposal096,
    'OLD_CHECKPOINT_WITNESS','archive-094-a'),
   generateKeyPairSync('ed25519').privateKey).toString('base64');
  assert.equal(check097(f).reason,'NEO_096_NEO_096_FORGED_ATTESTATION');
 });
 test('NEO-097 broken upstream NEO-090 checkpoint floor refused',()=>{
- const f=fixture097();f.registerContext093.checkpointFloor={count:1,head:'f'.repeat(64)};
+ const f=fixture097();f.registerContext097.checkpointFloor={count:1,head:'f'.repeat(64)};
  assert.match(check097(f).reason,/^NEO_096_NEO_095_/);
 });
 test('NEO-097 signature, reviewer and roster permutations preserve commitment',()=>{
- const f=fixture097(),row=f.witnessEntries093[0],digest=row.hash;
+ const f=fixture097(),row=f.witnessEntries097[0],digest=row.hash;
  row.attestations.reverse();row.reviewers.reverse();row.newRoster.reverse();
  assert.equal(checkpointWitnessSuccessionProposalEntryHash097(
   row.sequence,row.previousHash,row.proposal,row.newRoster,
@@ -2734,11 +2734,11 @@ test('NEO-097 signature, reviewer and roster permutations preserve commitment',(
  assert.equal(check097(f).ok,true);
 });
 test('NEO-097 activation attempt refused by NEO-092',()=>{
- const f=fixture097();f.witnessEntries093[0].proposal.action='ACTIVATE';
+ const f=fixture097();f.witnessEntries097[0].proposal.action='ACTIVATE';
  assert.equal(check097(f).reason,'NEO_096_INVALID_NEO_096_INPUT');
 });
 test('NEO-097 invalid independent floor fails closed',()=>{
- const f=fixture097();f.registerFloor093={count:1,head:'invalid'};
+ const f=fixture097();f.registerFloor097={count:1,head:'invalid'};
  assert.equal(check097(f).reason,'INVALID_NEO_097_INPUT');
 });
 
