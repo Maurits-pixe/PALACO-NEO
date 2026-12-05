@@ -126,7 +126,7 @@ export function verifyWitnessSuccessionRegisterCheckpoints086(register,context,
  }
  for(const t of context.upstream.signerSnapshots.flat())
   excluded.push(t.publicKeyPem);
- for(const row of context.upstream.register)
+ for(const row of context.register)
   for(const t of [...row.newRoster,...row.reviewers])
    excluded.push(t.publicKeyPem);
  for(const pem of excluded){
