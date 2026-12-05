@@ -1,3 +1,4 @@
+import {witnessSuccessionPayload084,verifyWitnessSuccession084} from '../src/cas-receipt-signer-succession-witness-transition.mjs';
 import {verifyHistoricalSuccessionCheckpointWitnesses083} from '../src/cas-receipt-signer-succession-checkpoint-witness-continuity.mjs';
 import {successionRegisterPrefixDigest,successionCheckpointPayload082,successionCheckpointHash082,successionCheckpointWitnessDigest082,verifySuccessionRegisterCheckpoints082,INITIAL_SIGNER_SUCCESSION_CHECKPOINT_POSITION as genesis082} from '../src/cas-receipt-signer-succession-register-checkpoints.mjs';
 import {checkpointSignerSuccessionRegisterEntryHash,verifyCheckpointSignerSuccessionRegister,INITIAL_CHECKPOINT_SIGNER_SUCCESSION_REGISTER_POSITION as genesis081} from '../src/cas-receipt-conflict-checkpoint-signer-succession-register.mjs';
@@ -1318,4 +1319,108 @@ test('NEO-083 cannot reuse OWNER key as independent witness',()=>{
 test('NEO-083 snapshot roster order does not change witness commitment',()=>{
  const f=fixture083();f.witnessSnapshots083[0].reverse();
  assert.equal(check083(f).ok,true);
+});
+
+function fixture084(){
+ const f=fixture083(),newKey=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.witnessRoster[0]},{namespace,custodianId:'witness-084-new',
+  publicKeyPem:pem(newKey),status:'ACTIVE'}];
+ const upstream=check083(f);
+ assert.equal(upstream.ok,true);
+ const proposal={schema:'NEO-084-WITNESS-SUCCESSION-v1',namespace,
+  transitionId:'witness-transition-084-001',
+  checkpointPosition:upstream.candidate.checkpointPosition,
+  registerPosition:upstream.candidate.registerPosition,
+  previousWitnessDigest:f.witnessPin.witnessDigest,
+  proposedWitnessDigest:successionCheckpointWitnessDigest082(namespace,newRoster),
+  action:'PROPOSE_WITNESS_SUCCESSION_HOLD'};
+ const reviewers=f.context.upstream.historyTrust.reviewerTrust.map(x=>({...x}));
+ const endorsement=(role,signerId,k)=>({role,signerId,
+  signature:sign(null,witnessSuccessionPayload084(proposal,role,signerId),
+   k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.witnessKeys.map(([id,k])=>endorsement('OLD_WITNESS',id,k)),
+  endorsement('NEW_WITNESS',f.witnessKeys[0][0],f.witnessKeys[0][1]),
+  endorsement('NEW_WITNESS','witness-084-new',newKey),
+  endorsement('OWNER','owner-071',f.owner),
+  endorsement('SECURITY','security-071',f.security)];
+ return {...f,newKey,newRoster,proposal,reviewers,attestations};
+}
+const check084=f=>verifyWitnessSuccession084(f.entries,f.context,f.registerFloor,
+ f.successionCheckpoints,f.witnessSnapshots083,f.witnessPin,
+ f.checkpointFloor082||genesis082,f.proposal,f.newRoster,
+ f.attestations,f.reviewers);
+test('NEO-084 independent old/new witnesses and OWNER/SECURITY approve evidence HOLD',()=>{
+ const r=check084(fixture084());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_WITNESS_SUCCESSION_EVIDENCE_VERIFIED_HOLD');
+});
+test('NEO-084 old witness omission denies quorum',()=>{
+ const f=fixture084();f.attestations.shift();
+ assert.equal(check084(f).reason,'NEO_084_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-084 proposed witness omission denies quorum',()=>{
+ const f=fixture084();f.attestations.splice(3,1);
+ assert.equal(check084(f).reason,'NEO_084_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-084 missing SECURITY reviewer denies quorum',()=>{
+ const f=fixture084();f.attestations.pop();
+ assert.equal(check084(f).reason,'NEO_084_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-084 forged incoming witness endorsement rejected',()=>{
+ const f=fixture084();f.attestations[3].signature=sign(null,
+  witnessSuccessionPayload084(f.proposal,'NEW_WITNESS','witness-084-new'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check084(f).reason,'NEO_084_FORGED_ATTESTATION');
+});
+test('NEO-084 rejects duplicate role/signer endorsement',()=>{
+ const f=fixture084();f.attestations[1]={...f.attestations[0]};
+ assert.equal(check084(f).reason,'NEO_084_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-084 rejects altered independent checkpoint head',()=>{
+ const f=fixture084();f.proposal.checkpointPosition.head='f'.repeat(64);
+ assert.equal(check084(f).reason,'NEO_084_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-084 rejects altered NEO-081 register anchor',()=>{
+ const f=fixture084();f.proposal.registerPosition.head='f'.repeat(64);
+ assert.equal(check084(f).reason,'NEO_084_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-084 rejects unpinned incoming witness key',()=>{
+ const f=fixture084();f.newRoster[1].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check084(f).reason,'NEO_084_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-084 refuses fake independent reviewer identity/key',()=>{
+ const f=fixture084();f.reviewers[0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check084(f).reason,'NEO_084_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-084 refuses reviewer reuse of a witness public key',()=>{
+ const f=fixture084();f.reviewers[0].publicKeyPem=f.witnessRoster[0].publicKeyPem;
+ assert.equal(check084(f).reason,'NEO_084_NONINDEPENDENT_REVIEWER');
+});
+test('NEO-084 refuses revoked reviewer',()=>{
+ const f=fixture084();f.reviewers[0].status='REVOKED';
+ assert.equal(check084(f).reason,'NEO_084_INVALID_REVIEWER');
+});
+test('NEO-084 cannot disguise unchanged witness roster as transition',()=>{
+ const f=fixture084();f.proposal.proposedWitnessDigest=f.proposal.previousWitnessDigest;
+ assert.equal(check084(f).reason,'INVALID_NEO_084_INPUT');
+});
+test('NEO-084 prohibits explicit activation action',()=>{
+ const f=fixture084();f.proposal.action='ACTIVATE';
+ assert.equal(check084(f).reason,'INVALID_NEO_084_INPUT');
+});
+test('NEO-084 upstream NEO-083 historical key rotation fails',()=>{
+ const f=fixture084();f.witnessSnapshots083[0][0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.match(check084(f).reason,/^NEO_083_/);
+});
+test('NEO-084 upstream NEO-082 forged checkpoint is rejected',()=>{
+ const f=fixture084();f.successionCheckpoints[0].hash='f'.repeat(64);
+ assert.match(check084(f).reason,/^NEO_083_NEO_082_/);
+});
+test('NEO-084 attestation presentation order is irrelevant',()=>{
+ const f=fixture084();f.attestations.reverse();f.newRoster.reverse();
+ assert.equal(check084(f).ok,true);
 });
