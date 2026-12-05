@@ -1,0 +1,108 @@
+import {createHash,createPublicKey} from 'node:crypto';
+import {verifyWitnessSuccession084} from './cas-receipt-signer-succession-witness-transition.mjs';
+import {successionCheckpointWitnessDigest082} from './cas-receipt-signer-succession-register-checkpoints.mjs';
+
+/** NEO-085: forensic read-only witness succession proposal register. */
+const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&
+ (Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
+const exact=(x,k)=>plain(x)&&Object.keys(x).sort().join(',')===k.slice().sort().join(',');
+const ident=x=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{3,64}$/.test(x);
+const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
+const pos=x=>exact(x,['count','head'])&&Number.isSafeInteger(x.count)&&
+ x.count>=0&&x.count<=64&&hex(x.head);
+const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
+const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+const rows=['sequence','previousHash','proposal','newRoster','attestations','reviewers','hash'];
+const attFields=['role','signerId','signature'];
+const reviewFields=['reviewerId','role','publicKeyPem','status'];
+export const INITIAL_WITNESS_SUCCESSION_REGISTER_POSITION=
+ Object.freeze({count:0,head:'0'.repeat(64)});
+const genesis=INITIAL_WITNESS_SUCCESSION_REGISTER_POSITION;
+function fingerprint(pem){
+ try{
+  if(typeof pem!=='string'||pem.length<1||pem.length>8192)return null;
+  const k=createPublicKey(pem);if(k.asymmetricKeyType!=='ed25519')return null;
+  return createHash('sha256').update(k.export({type:'spki',format:'der'})).digest('hex');
+ }catch{return null;}
+}
+export function witnessSuccessionRegisterEntryHash085(sequence,previousHash,
+ proposal,newRoster,attestations,reviewers){
+ if(!Number.isSafeInteger(sequence)||sequence<1||sequence>64||
+    !hex(previousHash)||!plain(proposal)||!Array.isArray(attestations)||
+    !Array.isArray(reviewers))throw new TypeError('INVALID_NEO_085_ENTRY');
+ let rosterDigest;
+ try{rosterDigest=successionCheckpointWitnessDigest082(proposal.namespace,newRoster);}
+ catch{throw new TypeError('INVALID_NEO_085_ROSTER');}
+ const signatures=attestations.map(a=>{
+  if(!exact(a,attFields)||typeof a.role!=='string'||
+     typeof a.signerId!=='string'||typeof a.signature!=='string')
+   throw new TypeError('INVALID_NEO_085_ATTESTATION');
+  return [a.role,a.signerId,a.signature];
+ });
+ signatures.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:
+  a[1]<b[1]?-1:a[1]>b[1]?1:a[2]<b[2]?-1:a[2]>b[2]?1:0);
+ const pinned=reviewers.map(r=>{
+  if(!exact(r,reviewFields)||typeof r.reviewerId!=='string'||
+     typeof r.role!=='string'||typeof r.status!=='string')
+   throw new TypeError('INVALID_NEO_085_REVIEWER');
+  const fp=fingerprint(r.publicKeyPem);
+  if(!fp)throw new TypeError('INVALID_NEO_085_REVIEWER_KEY');
+  return [r.role,r.reviewerId,r.status,fp];
+ });
+ pinned.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ return sha(['PALACO-NEO-085-WITNESS-SUCCESSION-PROPOSAL-REGISTER-v1',
+  sequence,previousHash,proposal,rosterDigest,signatures,pinned]);
+}
+/** `context` and `floor` come from separate authenticated custody.
+ * Historical evidence is never permission to activate a witness roster.
+ */
+export function verifyWitnessSuccessionRegister085(entries,context,externalFloor){
+ if(!Array.isArray(entries)||entries.length>64||
+    !exact(context,['register','upstream','registerFloor','checkpoints',
+     'witnessSnapshots','externalWitnessPin','checkpointFloor'])||
+    !pos(externalFloor))return fail('INVALID_NEO_085_INPUT');
+ if(entries.length<externalFloor.count)return fail('NEO_085_REGISTER_ROLLBACK');
+ let head=genesis.head;
+ const ids=new Set(),scopes=new Map(),verified=[];
+ for(let i=0;i<entries.length;i++){
+  const row=entries[i];
+  if(!exact(row,rows)||row.sequence!==i+1||
+     !hex(row.previousHash)||row.previousHash!==head||!hex(row.hash))
+   return fail('NEO_085_BROKEN_REGISTER_CHAIN');
+  if(!plain(row.proposal)||!ident(row.proposal.transitionId))
+   return fail('NEO_085_INVALID_TRANSITION_ID');
+  if(ids.has(row.proposal.transitionId))
+   return fail('NEO_085_REPLAYED_TRANSITION_ID');
+  const p=verifyWitnessSuccession084(context.register,context.upstream,
+   context.registerFloor,context.checkpoints,context.witnessSnapshots,
+   context.externalWitnessPin,context.checkpointFloor,
+   row.proposal,row.newRoster,row.attestations,row.reviewers);
+  if(!p.ok)return fail('NEO_084_'+p.reason);
+  const c=p.candidate;
+  const scope=sha(['PALACO-NEO-085-SOURCE-SCOPE-v1',
+   row.proposal.namespace,c.checkpointPosition.count,c.checkpointPosition.head,
+   c.registerPosition.count,c.registerPosition.head,c.previousWitnessDigest]);
+  if(scopes.has(scope))
+   return fail(scopes.get(scope)===c.proposedWitnessDigest?
+    'NEO_085_DUPLICATE_SIGNED_WITNESS_PROPOSAL':
+    'NEO_085_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
+  let committed;
+  try{committed=witnessSuccessionRegisterEntryHash085(row.sequence,
+   row.previousHash,row.proposal,row.newRoster,row.attestations,row.reviewers);}
+  catch{return fail('NEO_085_INVALID_ENTRY_COMMITMENT');}
+  if(committed!==row.hash)return fail('NEO_085_TAMPERED_REGISTER_ENTRY');
+  head=row.hash;ids.add(row.proposal.transitionId);
+  scopes.set(scope,c.proposedWitnessDigest);
+  verified.push(Object.freeze({sequence:row.sequence,
+   transitionId:row.proposal.transitionId,head,
+   proposedWitnessDigest:c.proposedWitnessDigest}));
+ }
+ const pinned=externalFloor.count===0?genesis.head:
+  verified[externalFloor.count-1].head;
+ if(pinned!==externalFloor.head)return fail('NEO_085_EXTERNAL_REGISTER_FORK');
+ return Object.freeze({ok:true,
+  phase:'INDEPENDENT_WITNESS_SUCCESSION_REGISTER_VERIFIED_HOLD',
+  reason:'SIGNED_PROPOSAL_HISTORY_NO_WITNESS_ACTIVATION',authorized:false,
+  candidate:Object.freeze({position:Object.freeze({count:entries.length,head}),
+   verified:Object.freeze(verified)})});
+}
