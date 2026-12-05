@@ -1329,8 +1329,8 @@ function fixture084(){
  assert.equal(upstream.ok,true);
  const proposal={schema:'NEO-084-WITNESS-SUCCESSION-v1',namespace,
   transitionId:'witness-transition-084-001',
-  checkpointPosition:upstream.candidate.checkpointPosition,
-  registerPosition:upstream.candidate.registerPosition,
+  checkpointPosition:{...upstream.candidate.checkpointPosition},
+  registerPosition:{...upstream.candidate.registerPosition},
   previousWitnessDigest:f.witnessPin.witnessDigest,
   proposedWitnessDigest:successionCheckpointWitnessDigest082(namespace,newRoster),
   action:'PROPOSE_WITNESS_SUCCESSION_HOLD'};
