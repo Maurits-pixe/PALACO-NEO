@@ -1,3 +1,4 @@
+import {checkpointSignerSuccessionPayload080,verifyCheckpointSignerSuccession080} from '../src/cas-receipt-conflict-checkpoint-signer-succession.mjs';
 import {verifyHistoricalConflictCheckpointSigners} from '../src/cas-receipt-conflict-checkpoint-signer-continuity.mjs';
 import {conflictCustodyPrefixDigest,conflictCustodyCheckpointPayload,conflictCustodyCheckpointHash,conflictCustodyCheckpointSignerDigest,verifyConflictCustodyCheckpoints,INITIAL_CONFLICT_CUSTODY_CHECKPOINT_POSITION as genesis078} from '../src/cas-receipt-conflict-custody-checkpoints.mjs';
 import {signerConflictCustodyLedgerEntryHash,verifySignerConflictCustodyLedger,INITIAL_SIGNER_CONFLICT_CUSTODY_LEDGER_POSITION as genesis077} from '../src/cas-receipt-signer-conflict-custody-ledger.mjs';
@@ -906,4 +907,108 @@ test('NEO-079 rejects distinct signer names claiming same historical fingerprint
  f.checkpoints.push({...f.checkpoints[0]});
  f.signerSnapshots[1][0].custodianId='archive-079-reassigned';
  assert.equal(check079(f).reason,'NEO_079_UNAPPROVED_SIGNER_ROSTER_CHANGE');
+});
+
+function custodySuccessionFixture080(){
+ const f=custodySignerFixture079(),incoming=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.signerTrust[0]},{namespace,
+  custodianId:'archive-080-new',publicKeyPem:pem(incoming),status:'ACTIVE'}];
+ const proposal={schema:'NEO-080-CHECKPOINT-SIGNER-SUCCESSION-v1',namespace,
+  transitionId:'succession-080-001',
+  checkpointPosition:{count:f.checkpoints.length,head:f.checkpoints.at(-1).hash},
+  previousSignerDigest:f.trustedPin.signerDigest,
+  proposedSignerDigest:conflictCustodyCheckpointSignerDigest(namespace,newRoster),
+  action:'PROPOSE_CHECKPOINT_SIGNER_SUCCESSION_HOLD'};
+ const reviewers=f.trusted.reviewerTrust.map(x=>({...x}));
+ const endorsement=(role,signerId,k)=>({role,signerId,signature:sign(null,
+  checkpointSignerSuccessionPayload080(proposal,role,signerId),
+  k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.signerKeys.map(([id,k])=>endorsement('OLD_CHECKPOINT_SIGNER',id,k)),
+  endorsement('NEW_CHECKPOINT_SIGNER',f.signerKeys[0][0],f.signerKeys[0][1]),
+  endorsement('NEW_CHECKPOINT_SIGNER','archive-080-new',incoming),
+  endorsement('OWNER','owner-071',f.owner),
+  endorsement('SECURITY','security-071',f.security)];
+ return {...f,newRoster,proposal,reviewers,attestations,incoming};
+}
+const check080=f=>verifyCheckpointSignerSuccession080(f.ledger,f.context,
+ f.ledgerFloor,f.checkpoints,f.signerSnapshots,f.trustedPin,
+ f.checkpointFloor078||genesis078,f.proposal,f.newRoster,
+ f.attestations,f.reviewers);
+test('NEO-080 complete independently pinned succession endorsements verify HOLD',()=>{
+ const r=check080(custodySuccessionFixture080());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'CHECKPOINT_SIGNER_SUCCESSION_EVIDENCE_VERIFIED_HOLD');
+});
+test('NEO-080 missing old checkpoint signer approval fails quorum',()=>{
+ const f=custodySuccessionFixture080();f.attestations.shift();
+ assert.equal(check080(f).reason,'NEO_080_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-080 missing new checkpoint signer approval fails quorum',()=>{
+ const f=custodySuccessionFixture080();f.attestations.splice(3,1);
+ assert.equal(check080(f).reason,'NEO_080_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-080 missing security review fails quorum',()=>{
+ const f=custodySuccessionFixture080();f.attestations.pop();
+ assert.equal(check080(f).reason,'NEO_080_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-080 forged incoming signer endorsement rejected',()=>{
+ const f=custodySuccessionFixture080();f.attestations[3].signature=sign(null,
+  checkpointSignerSuccessionPayload080(f.proposal,'NEW_CHECKPOINT_SIGNER','archive-080-new'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check080(f).reason,'NEO_080_FORGED_ATTESTATION');
+});
+test('NEO-080 unpinned reviewer key cannot self-approve',()=>{
+ const f=custodySuccessionFixture080();
+ f.reviewers[0].publicKeyPem=pem(generateKeyPairSync('ed25519'));
+ assert.equal(check080(f).reason,'NEO_080_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-080 reviewer cannot reuse old signer key',()=>{
+ const f=custodySuccessionFixture080();
+ f.reviewers[0].publicKeyPem=f.signerTrust[0].publicKeyPem;
+ assert.equal(check080(f).reason,'NEO_080_NONINDEPENDENT_REVIEWER');
+});
+test('NEO-080 duplicate endorsement cannot fill signing quorum',()=>{
+ const f=custodySuccessionFixture080();
+ f.attestations[1]={...f.attestations[0]};
+ assert.equal(check080(f).reason,'NEO_080_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-080 changed independent checkpoint head rejected',()=>{
+ const f=custodySuccessionFixture080();f.proposal.checkpointPosition.head='f'.repeat(64);
+ assert.equal(check080(f).reason,'NEO_080_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-080 changed external signer pin refused upstream',()=>{
+ const f=custodySuccessionFixture080();f.trustedPin.signerDigest='f'.repeat(64);
+ assert.match(check080(f).reason,/^NEO_079_/);
+});
+test('NEO-080 tampered proposed signer roster commitment rejected',()=>{
+ const f=custodySuccessionFixture080();
+ f.newRoster[1].publicKeyPem=pem(generateKeyPairSync('ed25519'));
+ assert.equal(check080(f).reason,'NEO_080_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-080 unchanged roster cannot be disguised as rotation',()=>{
+ const f=custodySuccessionFixture080();
+ f.proposal.proposedSignerDigest=f.proposal.previousSignerDigest;
+ assert.equal(check080(f).reason,'INVALID_NEO_080_INPUT');
+});
+test('NEO-080 activation action is never an accepted proposal',()=>{
+ const f=custodySuccessionFixture080();f.proposal.action='ACTIVATE';
+ assert.equal(check080(f).reason,'INVALID_NEO_080_INPUT');
+});
+test('NEO-080 forged NEO-077 historical proof fails before succession review',()=>{
+ const f=custodySuccessionFixture080();f.ledger[0].hash='f'.repeat(64);
+ assert.match(check080(f).reason,/^NEO_079_/);
+});
+test('NEO-080 attestation presentation order is irrelevant',()=>{
+ const f=custodySuccessionFixture080();f.attestations.reverse();
+ assert.equal(check080(f).ok,true);
+});
+test('NEO-080 reviewer revoked status is denied',()=>{
+ const f=custodySuccessionFixture080();f.reviewers[0].status='REVOKED';
+ assert.equal(check080(f).reason,'NEO_080_INVALID_REVIEWER');
+});
+test('NEO-080 external checkpoint fork refused before succession',()=>{
+ const f=custodySuccessionFixture080();
+ f.checkpointFloor078={count:1,head:'f'.repeat(64)};
+ assert.match(check080(f).reason,/^NEO_079_/);
 });
