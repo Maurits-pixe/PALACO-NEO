@@ -1,3 +1,4 @@
+import {verifyHistoricalCheckpointSignerSuccessionWitnesses091} from '../src/cas-receipt-signer-succession-checkpoint-signer-witness-continuity.mjs';
 import {checkpointSignerSuccessionPrefixDigest090,checkpointSignerSuccessionPayload090,checkpointSignerSuccessionHash090,checkpointSignerSuccessionWitnessDigest090,verifyCheckpointSignerSuccessionCheckpoints090,INITIAL_CHECKPOINT_SIGNER_SUCCESSION_ATTESTATION_POSITION as genesis090} from '../src/cas-receipt-signer-succession-checkpoint-signer-checkpoints.mjs';
 import {checkpointSignerSuccessionProposalEntryHash089,verifyCheckpointSignerSuccessionProposalRegister089,INITIAL_CHECKPOINT_SIGNER_SUCCESSION_PROPOSAL_REGISTER_POSITION as genesis089} from '../src/cas-receipt-signer-succession-checkpoint-signer-register.mjs';
 import {checkpointSignerSuccessionPayload088,verifyCheckpointSignerSuccession088} from '../src/cas-receipt-signer-succession-checkpoint-signer-transition.mjs';
@@ -2029,4 +2030,85 @@ test('NEO-090 attestation permutation preserves canonical checkpoint digest',()=
 test('NEO-090 unsigned NEO-089 history suffix refused',()=>{
  const f=fixture090();f.checkpoints090=[];
  assert.equal(check090(f).reason,'NEO_090_UNATTESTED_REGISTER_SUFFIX');
+});
+
+function fixture091(){
+ const f=fixture090();
+ f.witnessSnapshots091=f.checkpoints090.map(()=>
+  f.witnessRoster090.map(x=>({...x})));
+ return f;
+}
+const check091=f=>verifyHistoricalCheckpointSignerSuccessionWitnesses091(
+ f.signerEntries089,f.registerContext089,f.registerFloor089||genesis089,
+ f.checkpoints090,f.witnessSnapshots091,f.witnessPin090,
+ f.checkpointFloor090||genesis090);
+test('NEO-091 fully pinned historical checkpoint witnesses verify HOLD',()=>{
+ const r=check091(fixture091());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'HISTORICAL_CHECKPOINT_SIGNER_SUCCESSION_WITNESSES_VERIFIED_HOLD');
+});
+test('NEO-091 exact independently trusted checkpoint floor accepted',()=>{
+ const f=fixture091();f.checkpointFloor090={count:1,head:f.checkpoints090[0].hash};
+ assert.equal(check091(f).ok,true);
+});
+test('NEO-091 missing independent witness pin fails closed',()=>{
+ const f=fixture091();f.witnessPin090=null;
+ assert.equal(check091(f).reason,'INVALID_NEO_091_INPUT');
+});
+test('NEO-091 missing historical witness snapshot fails closed',()=>{
+ const f=fixture091();f.witnessSnapshots091=[];
+ assert.equal(check091(f).reason,'INVALID_NEO_091_INPUT');
+});
+test('NEO-091 unauthorized historical public key replacement refused',()=>{
+ const f=fixture091();f.witnessSnapshots091[0][0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check091(f).reason,'NEO_091_UNAPPROVED_WITNESS_ROSTER_CHANGE');
+});
+test('NEO-091 historical custodian identity replacement refused',()=>{
+ const f=fixture091();f.witnessSnapshots091[0][0].custodianId='unknown-091';
+ assert.equal(check091(f).reason,'NEO_091_UNAPPROVED_WITNESS_ROSTER_CHANGE');
+});
+test('NEO-091 removed historical witness refused',()=>{
+ const f=fixture091();f.witnessSnapshots091[0].pop();
+ assert.equal(check091(f).reason,'NEO_091_INVALID_HISTORICAL_WITNESS_ROSTER');
+});
+test('NEO-091 revoked historical witness refused',()=>{
+ const f=fixture091();f.witnessSnapshots091[0][0].status='REVOKED';
+ assert.equal(check091(f).reason,'NEO_091_INVALID_HISTORICAL_WITNESS_ROSTER');
+});
+test('NEO-091 shared historical Ed25519 public key refused',()=>{
+ const f=fixture091();f.witnessSnapshots091[0][1].publicKeyPem=
+  f.witnessSnapshots091[0][0].publicKeyPem;
+ assert.equal(check091(f).reason,'NEO_091_INVALID_HISTORICAL_WITNESS_ROSTER');
+});
+test('NEO-091 mismatched historical checkpoint attester identity refused',()=>{
+ const f=fixture091();f.checkpoints090[0].attestations[1].custodianId='other-091';
+ assert.equal(check091(f).reason,'NEO_091_CHECKPOINT_WITNESS_ID_MISMATCH');
+});
+test('NEO-091 incomplete historical witness quorum refused',()=>{
+ const f=fixture091();f.checkpoints090[0].attestations.pop();
+ assert.equal(check091(f).reason,'NEO_091_CHECKPOINT_WITNESS_QUORUM_MISMATCH');
+});
+test('NEO-091 forged NEO-090 checkpoint signature remains denied',()=>{
+ const f=fixture091(),body=f.checkpoints090[0].body;
+ f.checkpoints090[0].attestations[0].signature=sign(null,
+  checkpointSignerSuccessionPayload090(body,'archive-090-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check091(f).reason,'NEO_090_NEO_090_FORGED_WITNESS_SIGNATURE');
+});
+test('NEO-091 externally pinned checkpoint fork remains denied',()=>{
+ const f=fixture091();f.checkpointFloor090={count:1,head:'f'.repeat(64)};
+ assert.equal(check091(f).reason,'NEO_090_NEO_090_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-091 historical witness snapshot order does not alter root',()=>{
+ const f=fixture091();f.witnessSnapshots091[0].reverse();
+ assert.equal(check091(f).ok,true);
+});
+test('NEO-091 forged upstream NEO-089 register cannot be laundered',()=>{
+ const f=fixture091();f.signerEntries089[0].hash='f'.repeat(64);
+ assert.match(check091(f).reason,/^NEO_090_NEO_089_/);
+});
+test('NEO-091 tampered checkpoint hash remains denied',()=>{
+ const f=fixture091();f.checkpoints090[0].hash='f'.repeat(64);
+ assert.equal(check091(f).reason,'NEO_090_NEO_090_CHECKPOINT_HASH_MISMATCH');
 });
