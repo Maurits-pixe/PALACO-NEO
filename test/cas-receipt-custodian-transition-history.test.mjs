@@ -1,3 +1,4 @@
+import {witnessSuccessionPrefixDigest086,witnessSuccessionCheckpointPayload086,witnessSuccessionCheckpointHash086,witnessSuccessionCheckpointSignerDigest086,verifyWitnessSuccessionRegisterCheckpoints086,INITIAL_WITNESS_SUCCESSION_CHECKPOINT_POSITION as genesis086} from '../src/cas-receipt-signer-succession-witness-checkpoints.mjs';
 import {witnessSuccessionRegisterEntryHash085,verifyWitnessSuccessionRegister085,INITIAL_WITNESS_SUCCESSION_REGISTER_POSITION as genesis085} from '../src/cas-receipt-signer-succession-witness-register.mjs';
 import {witnessSuccessionPayload084,verifyWitnessSuccession084} from '../src/cas-receipt-signer-succession-witness-transition.mjs';
 import {verifyHistoricalSuccessionCheckpointWitnesses083} from '../src/cas-receipt-signer-succession-checkpoint-witness-continuity.mjs';
@@ -1521,4 +1522,109 @@ test('NEO-085 signature and reviewer array permutations preserve hash',()=>{
 test('NEO-085 rejects attempted activation action',()=>{
  const f=fixture085();f.witnessEntries085[0].proposal.action='ACTIVATE';
  assert.equal(check085(f).reason,'NEO_084_INVALID_NEO_084_INPUT');
+});
+
+function fixture086(){
+ const f=fixture085();
+ const signerKeys=[['archive-086-a',generateKeyPairSync('ed25519')],
+  ['archive-086-b',generateKeyPairSync('ed25519')]];
+ const signerRoster=signerKeys.map(([custodianId,k])=>({namespace,custodianId,
+  publicKeyPem:pem(k),status:'ACTIVE'}));
+ const signerPin={namespace,signerDigest:witnessSuccessionCheckpointSignerDigest086(
+  namespace,signerRoster)};
+ const prior=check085(f);assert.equal(prior.ok,true);
+ const body={schema:'NEO-086-WITNESS-SUCCESSION-CHECKPOINT-v1',namespace,
+  checkpointId:'checkpoint-086-001',sequence:1,previousHash:genesis086.head,
+  registerPosition:{...prior.candidate.position},
+  registerHistoryDigest:witnessSuccessionPrefixDigest086(prior.candidate.verified),
+  action:'ATTEST_WITNESS_PROPOSAL_HISTORY_HOLD'};
+ const attestations=signerKeys.map(([custodianId,k])=>({custodianId,signature:sign(null,
+  witnessSuccessionCheckpointPayload086(body,custodianId),
+  k.privateKey).toString('base64')}));
+ const cp={body,attestations,hash:witnessSuccessionCheckpointHash086(body,attestations)};
+ return {...f,signerKeys086:signerKeys,signerRoster086:signerRoster,signerPin086:signerPin,
+  checkpoints086:[cp]};
+}
+const check086=f=>verifyWitnessSuccessionRegisterCheckpoints086(
+ f.witnessEntries085,f.registerContext085,f.registerFloor085||genesis085,
+ f.checkpoints086,f.signerRoster086,f.signerPin086,
+ f.checkpointFloor086||genesis086);
+test('NEO-086 independently signed full witness succession register verifies HOLD',()=>{
+ const r=check086(fixture086());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_WITNESS_SUCCESSION_CHECKPOINTS_VERIFIED_HOLD');
+ assert.equal(r.candidate.registerPosition.count,1);
+});
+test('NEO-086 exact authenticated checkpoint floor accepted',()=>{
+ const f=fixture086();f.checkpointFloor086={count:1,head:f.checkpoints086[0].hash};
+ assert.equal(check086(f).ok,true);
+});
+test('NEO-086 external checkpoint fork refused',()=>{
+ const f=fixture086();f.checkpointFloor086={count:1,head:'f'.repeat(64)};
+ assert.equal(check086(f).reason,'NEO_086_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-086 external floor rejects truncated checkpoint history',()=>{
+ const f=fixture086();f.checkpointFloor086={count:1,head:f.checkpoints086[0].hash};
+ f.checkpoints086=[];
+ assert.equal(check086(f).reason,'INVALID_NEO_086_INPUT_OR_ROLLBACK');
+});
+test('NEO-086 missing independent signer breaks quorum',()=>{
+ const f=fixture086();f.checkpoints086[0].attestations.pop();
+ assert.equal(check086(f).reason,'NEO_086_SIGNER_QUORUM_MISSING');
+});
+test('NEO-086 duplicated signer does not satisfy quorum',()=>{
+ const f=fixture086();f.checkpoints086[0].attestations[1]=
+  {...f.checkpoints086[0].attestations[0]};
+ assert.equal(check086(f).reason,'NEO_086_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-086 forged independent Ed25519 signature refused',()=>{
+ const f=fixture086(),b=f.checkpoints086[0].body;
+ f.checkpoints086[0].attestations[0].signature=sign(null,
+  witnessSuccessionCheckpointPayload086(b,'archive-086-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check086(f).reason,'NEO_086_FORGED_SIGNER_SIGNATURE');
+});
+test('NEO-086 changed independent signer root pin denied',()=>{
+ const f=fixture086();f.signerRoster086[0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check086(f).reason,'NEO_086_EXTERNAL_SIGNER_PIN_MISMATCH');
+});
+test('NEO-086 independent signer cannot reuse old NEO-082 witness key',()=>{
+ const f=fixture086();
+ f.signerRoster086[0].publicKeyPem=f.witnessRoster[0].publicKeyPem;
+ f.signerPin086.signerDigest=witnessSuccessionCheckpointSignerDigest086(
+  namespace,f.signerRoster086);
+ assert.equal(check086(f).reason,'NEO_086_NONINDEPENDENT_SIGNER_KEY');
+});
+test('NEO-086 proposed NEO-084 witness key cannot sign independent checkpoint',()=>{
+ const f=fixture086();f.signerRoster086[0].publicKeyPem=f.newRoster[1].publicKeyPem;
+ f.signerPin086.signerDigest=witnessSuccessionCheckpointSignerDigest086(
+  namespace,f.signerRoster086);
+ assert.equal(check086(f).reason,'NEO_086_NONINDEPENDENT_SIGNER_KEY');
+});
+test('NEO-086 revoked independent signer refused',()=>{
+ const f=fixture086();f.signerRoster086[0].status='REVOKED';
+ assert.equal(check086(f).reason,'NEO_086_INVALID_SIGNER_ROSTER');
+});
+test('NEO-086 altered NEO-085 history rejected upstream',()=>{
+ const f=fixture086();f.witnessEntries085[0].hash='f'.repeat(64);
+ assert.match(check086(f).reason,/^NEO_085_/);
+});
+test('NEO-086 covered register prefix cannot be forged',()=>{
+ const f=fixture086();f.checkpoints086[0].body.registerHistoryDigest='f'.repeat(64);
+ assert.equal(check086(f).reason,'NEO_086_REGISTER_COMMITMENT_MISMATCH');
+});
+test('NEO-086 tampered checkpoint hash refused',()=>{
+ const f=fixture086();f.checkpoints086[0].hash='f'.repeat(64);
+ assert.equal(check086(f).reason,'NEO_086_CHECKPOINT_HASH_MISMATCH');
+});
+test('NEO-086 signature ordering does not alter canonical checkpoint hash',()=>{
+ const f=fixture086(),cp=f.checkpoints086[0],digest=cp.hash;
+ cp.attestations.reverse();f.signerRoster086.reverse();
+ assert.equal(witnessSuccessionCheckpointHash086(cp.body,cp.attestations),digest);
+ assert.equal(check086(f).ok,true);
+});
+test('NEO-086 refuses unsigned history suffix',()=>{
+ const f=fixture086();f.checkpoints086=[];
+ assert.equal(check086(f).reason,'NEO_086_UNATTESTED_REGISTER_SUFFIX');
 });
