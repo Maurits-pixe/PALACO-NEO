@@ -1,3 +1,4 @@
+import {witnessSuccessionRegisterEntryHash085,verifyWitnessSuccessionRegister085,INITIAL_WITNESS_SUCCESSION_REGISTER_POSITION as genesis085} from '../src/cas-receipt-signer-succession-witness-register.mjs';
 import {witnessSuccessionPayload084,verifyWitnessSuccession084} from '../src/cas-receipt-signer-succession-witness-transition.mjs';
 import {verifyHistoricalSuccessionCheckpointWitnesses083} from '../src/cas-receipt-signer-succession-checkpoint-witness-continuity.mjs';
 import {successionRegisterPrefixDigest,successionCheckpointPayload082,successionCheckpointHash082,successionCheckpointWitnessDigest082,verifySuccessionRegisterCheckpoints082,INITIAL_SIGNER_SUCCESSION_CHECKPOINT_POSITION as genesis082} from '../src/cas-receipt-signer-succession-register-checkpoints.mjs';
@@ -1423,4 +1424,101 @@ test('NEO-084 upstream NEO-082 forged checkpoint is rejected',()=>{
 test('NEO-084 attestation presentation order is irrelevant',()=>{
  const f=fixture084();f.attestations.reverse();f.newRoster.reverse();
  assert.equal(check084(f).ok,true);
+});
+
+function fixture085(){
+ const f=fixture084();
+ const context={register:f.entries,upstream:f.context,registerFloor:f.registerFloor,
+  checkpoints:f.successionCheckpoints,witnessSnapshots:f.witnessSnapshots083,
+  externalWitnessPin:f.witnessPin,checkpointFloor:f.checkpointFloor082||genesis082};
+ const entry=(proposal,attestations,prev=genesis085.head,sequence=1,
+  newRoster=f.newRoster,reviewers=f.reviewers)=>{
+  const body={sequence,previousHash:prev,proposal,newRoster,attestations,reviewers};
+  return {...body,hash:witnessSuccessionRegisterEntryHash085(sequence,prev,
+   proposal,newRoster,attestations,reviewers)};
+ };
+ return {...f,registerContext085:context,entry085:entry,
+  witnessEntries085:[entry(f.proposal,f.attestations)]};
+}
+const check085=f=>verifyWitnessSuccessionRegister085(
+ f.witnessEntries085,f.registerContext085,f.registerFloor085||genesis085);
+function secondSigned085(f,alternative=false){
+ const extra=generateKeyPairSync('ed25519');
+ const newRoster=alternative?[{...f.witnessRoster[0]},{namespace,
+  custodianId:'witness-085-rival',publicKeyPem:pem(extra),status:'ACTIVE'}]:
+  f.newRoster.map(x=>({...x}));
+ const proposal={...f.proposal,transitionId:'witness-transition-085-second',
+  proposedWitnessDigest:successionCheckpointWitnessDigest082(namespace,newRoster)};
+ const signOne=(role,signerId,k)=>({role,signerId,
+  signature:sign(null,witnessSuccessionPayload084(proposal,role,signerId),
+   k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.witnessKeys.map(([id,k])=>signOne('OLD_WITNESS',id,k)),
+  signOne('NEW_WITNESS',f.witnessKeys[0][0],f.witnessKeys[0][1]),
+  signOne('NEW_WITNESS',alternative?'witness-085-rival':'witness-084-new',
+   alternative?extra:f.newKey),
+  signOne('OWNER','owner-071',f.owner),
+  signOne('SECURITY','security-071',f.security)];
+ return f.entry085(proposal,attestations,f.witnessEntries085[0].hash,2,newRoster);
+}
+test('NEO-085 independently anchored signed witness history verifies HOLD',()=>{
+ const r=check085(fixture085());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.candidate.position.count,1);
+});
+test('NEO-085 exact independent first register floor accepted',()=>{
+ const f=fixture085();f.registerFloor085={count:1,head:f.witnessEntries085[0].hash};
+ assert.equal(check085(f).ok,true);
+});
+test('NEO-085 independent register floor detects a fork',()=>{
+ const f=fixture085();f.registerFloor085={count:1,head:'f'.repeat(64)};
+ assert.equal(check085(f).reason,'NEO_085_EXTERNAL_REGISTER_FORK');
+});
+test('NEO-085 independent floor rejects rolled back history',()=>{
+ const f=fixture085();f.registerFloor085={count:1,head:f.witnessEntries085[0].hash};
+ f.witnessEntries085=[];
+ assert.equal(check085(f).reason,'NEO_085_REGISTER_ROLLBACK');
+});
+test('NEO-085 changed predecessor breaks history',()=>{
+ const f=fixture085();f.witnessEntries085[0].previousHash='f'.repeat(64);
+ assert.equal(check085(f).reason,'NEO_085_BROKEN_REGISTER_CHAIN');
+});
+test('NEO-085 changed committed hash is rejected',()=>{
+ const f=fixture085();f.witnessEntries085[0].hash='f'.repeat(64);
+ assert.equal(check085(f).reason,'NEO_085_TAMPERED_REGISTER_ENTRY');
+});
+test('NEO-085 repeated transition ID denied',()=>{
+ const f=fixture085();f.witnessEntries085.push(
+  f.entry085(f.proposal,f.attestations,f.witnessEntries085[0].hash,2));
+ assert.equal(check085(f).reason,'NEO_085_REPLAYED_TRANSITION_ID');
+});
+test('NEO-085 repeated signed destination at same source quarantined',()=>{
+ const f=fixture085();f.witnessEntries085.push(secondSigned085(f));
+ assert.equal(check085(f).reason,'NEO_085_DUPLICATE_SIGNED_WITNESS_PROPOSAL');
+});
+test('NEO-085 rival signed destination at same checkpoint quarantined',()=>{
+ const f=fixture085();f.witnessEntries085.push(secondSigned085(f,true));
+ assert.equal(check085(f).reason,'NEO_085_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
+});
+test('NEO-085 forged signed proposal fails upstream',()=>{
+ const f=fixture085();f.witnessEntries085[0].attestations[0].signature=
+  sign(null,witnessSuccessionPayload084(f.proposal,'OLD_WITNESS',
+   'witness-082-a'),generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check085(f).reason,'NEO_084_NEO_084_FORGED_ATTESTATION');
+});
+test('NEO-085 untrusted checkpoint head fails upstream',()=>{
+ const f=fixture085();f.registerContext085.checkpointFloor=
+  {count:1,head:'f'.repeat(64)};
+ assert.match(check085(f).reason,/^NEO_084_NEO_083_/);
+});
+test('NEO-085 signature and reviewer array permutations preserve hash',()=>{
+ const f=fixture085(),r=f.witnessEntries085[0],digest=r.hash;
+ r.attestations.reverse();r.reviewers.reverse();r.newRoster.reverse();
+ assert.equal(witnessSuccessionRegisterEntryHash085(r.sequence,r.previousHash,
+  r.proposal,r.newRoster,r.attestations,r.reviewers),digest);
+ assert.equal(check085(f).ok,true);
+});
+test('NEO-085 rejects attempted activation action',()=>{
+ const f=fixture085();f.witnessEntries085[0].proposal.action='ACTIVATE';
+ assert.equal(check085(f).reason,'NEO_084_INVALID_NEO_084_INPUT');
 });
