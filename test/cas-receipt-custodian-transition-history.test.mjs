@@ -1,3 +1,4 @@
+import {checkpointWitnessSuccessionPayload108,verifyCheckpointWitnessSuccession108} from '../src/cas-receipt-signer-succession-checkpoint-witness-transition-108.mjs';
 import {verifyHistoricalCheckpointWitnessSuccessionWitnesses107} from '../src/cas-receipt-signer-succession-checkpoint-witness-history-continuity-107.mjs';
 import {checkpointWitnessSuccessionPrefixDigest106,checkpointWitnessSuccessionPayload106,checkpointWitnessSuccessionHash106,checkpointWitnessSuccessionWitnessDigest106,verifyCheckpointWitnessSuccessionCheckpoints106,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_ATTESTATION_POSITION_106 as genesis106} from '../src/cas-receipt-signer-succession-checkpoint-witness-checkpoints-106.mjs';
 import {checkpointWitnessSuccessionProposalEntryHash105,verifyCheckpointWitnessSuccessionProposalRegister105,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_PROPOSAL_REGISTER_POSITION_105 as genesis105} from '../src/cas-receipt-signer-succession-checkpoint-witness-register-105.mjs';
@@ -3755,5 +3756,117 @@ test('NEO-107 forged upstream NEO-097 register cannot be laundered',()=>{
 test('NEO-107 tampered checkpoint hash remains denied',()=>{
  const f=fixture107();f.checkpoints106[0].hash='f'.repeat(64);
  assert.equal(check107(f).reason,'NEO_106_NEO_106_CHECKPOINT_HASH_MISMATCH');
+});
+
+function fixture108(){
+ const f=fixture107(),incoming=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.witnessRoster106[0]},{namespace,
+  custodianId:'archive-108-new',publicKeyPem:pem(incoming),status:'ACTIVE'}];
+ const upstream=check107(f);assert.equal(upstream.ok,true);
+ const proposal={schema:'NEO-108-CHECKPOINT-WITNESS-SUCCESSION-v1',namespace,
+  transitionId:'checkpoint-witness-108-001',
+  checkpointPosition:{...upstream.candidate.checkpointPosition},
+  registerPosition:{...upstream.candidate.registerPosition},
+  previousWitnessDigest:f.witnessPin106.witnessDigest,
+  proposedWitnessDigest:checkpointWitnessSuccessionWitnessDigest106(namespace,newRoster),
+  action:'PROPOSE_CHECKPOINT_WITNESS_SUCCESSION_HOLD'};
+ const reviewers=f.registerContext105.upstream.upstream.upstream.upstream.upstream.upstream.upstream.historyTrust.reviewerTrust
+  .map(x=>({...x}));
+ const endorsement=(role,signerId,k)=>({role,signerId,
+  signature:sign(null,checkpointWitnessSuccessionPayload108(proposal,role,signerId),
+   k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.witnessKeys106.map(([id,k])=>endorsement('OLD_CHECKPOINT_WITNESS',id,k)),
+  endorsement('NEW_CHECKPOINT_WITNESS',f.witnessKeys106[0][0],f.witnessKeys106[0][1]),
+  endorsement('NEW_CHECKPOINT_WITNESS','archive-108-new',incoming),
+  endorsement('OWNER','owner-071',f.owner),
+  endorsement('SECURITY','security-071',f.security)];
+ return {...f,incoming108:incoming,newRoster108:newRoster,proposal108:proposal,
+  reviewers108:reviewers,attestations108:attestations};
+}
+const check108=f=>verifyCheckpointWitnessSuccession108(
+ f.witnessEntries105,f.registerContext105,f.registerFloor105||genesis105,
+ f.checkpoints106,f.witnessSnapshots107,f.witnessPin106,
+ f.checkpointFloor106||genesis106,f.proposal108,f.newRoster108,
+ f.attestations108,f.reviewers108);
+test('NEO-108 old/new witness and OWNER/SECURITY signatures verify HOLD only',()=>{
+ const r=check108(fixture108());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'CHECKPOINT_WITNESS_SUCCESSION_EVIDENCE_VERIFIED_HOLD');
+});
+test('NEO-108 exact externally authenticated historical floor accepted',()=>{
+ const f=fixture108();f.checkpointFloor106={count:1,head:f.checkpoints106[0].hash};
+ assert.equal(check108(f).ok,true);
+});
+test('NEO-108 missing old checkpoint witness denies quorum',()=>{
+ const f=fixture108();f.attestations108.shift();
+ assert.equal(check108(f).reason,'NEO_108_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-108 missing new checkpoint witness denies quorum',()=>{
+ const f=fixture108();f.attestations108.splice(3,1);
+ assert.equal(check108(f).reason,'NEO_108_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-108 missing SECURITY endorsement denies quorum',()=>{
+ const f=fixture108();f.attestations108.pop();
+ assert.equal(check108(f).reason,'NEO_108_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-108 forged incoming Ed25519 witness endorsement refused',()=>{
+ const f=fixture108();f.attestations108[3].signature=sign(null,
+  checkpointWitnessSuccessionPayload108(f.proposal108,
+   'NEW_CHECKPOINT_WITNESS','archive-108-new'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check108(f).reason,'NEO_108_FORGED_ATTESTATION');
+});
+test('NEO-108 repeated role and identity cannot vote twice',()=>{
+ const f=fixture108();f.attestations108[1]={...f.attestations108[0]};
+ assert.equal(check108(f).reason,'NEO_108_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-108 altered historical checkpoint anchor denied',()=>{
+ const f=fixture108();f.proposal108.checkpointPosition.head='f'.repeat(64);
+ assert.equal(check108(f).reason,'NEO_108_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-108 altered historical register anchor denied',()=>{
+ const f=fixture108();f.proposal108.registerPosition.head='f'.repeat(64);
+ assert.equal(check108(f).reason,'NEO_108_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-108 uncommitted successor public key denied',()=>{
+ const f=fixture108();f.newRoster108[1].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check108(f).reason,'NEO_108_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-108 untrusted OWNER reviewer key refused',()=>{
+ const f=fixture108();f.reviewers108[0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check108(f).reason,'NEO_108_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-108 reviewer key cannot also be checkpoint witness',()=>{
+ const f=fixture108();f.reviewers108[0].publicKeyPem=f.witnessRoster106[0].publicKeyPem;
+ assert.equal(check108(f).reason,'NEO_108_NONINDEPENDENT_REVIEWER');
+});
+test('NEO-108 revoked reviewer refused',()=>{
+ const f=fixture108();f.reviewers108[1].status='REVOKED';
+ assert.equal(check108(f).reason,'NEO_108_INVALID_REVIEWER');
+});
+test('NEO-108 unchanged witness roster rejected as succession',()=>{
+ const f=fixture108();f.proposal108.proposedWitnessDigest=
+  f.proposal108.previousWitnessDigest;
+ assert.equal(check108(f).reason,'INVALID_NEO_108_INPUT');
+});
+test('NEO-108 activation command prohibited',()=>{
+ const f=fixture108();f.proposal108.action='ACTIVATE';
+ assert.equal(check108(f).reason,'INVALID_NEO_108_INPUT');
+});
+test('NEO-108 upstream historic witness replacement refused',()=>{
+ const f=fixture108();f.witnessSnapshots107[0][0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.match(check108(f).reason,/^NEO_107_/);
+});
+test('NEO-108 forged upstream checkpoint remains HOLD',()=>{
+ const f=fixture108();f.checkpoints106[0].hash='f'.repeat(64);
+ assert.match(check108(f).reason,/^NEO_107_NEO_106_/);
+});
+test('NEO-108 proposal signature ordering and roster order irrelevant',()=>{
+ const f=fixture108();f.attestations108.reverse();f.newRoster108.reverse();
+ assert.equal(check108(f).ok,true);
 });
 
