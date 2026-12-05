@@ -1,3 +1,4 @@
+import {checkpointWitnessSuccessionProposalEntryHash109,verifyCheckpointWitnessSuccessionProposalRegister109,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_PROPOSAL_REGISTER_POSITION_109 as genesis109} from '../src/cas-receipt-signer-succession-checkpoint-witness-register-109.mjs';
 import {checkpointWitnessSuccessionPayload108,verifyCheckpointWitnessSuccession108} from '../src/cas-receipt-signer-succession-checkpoint-witness-transition-108.mjs';
 import {verifyHistoricalCheckpointWitnessSuccessionWitnesses107} from '../src/cas-receipt-signer-succession-checkpoint-witness-history-continuity-107.mjs';
 import {checkpointWitnessSuccessionPrefixDigest106,checkpointWitnessSuccessionPayload106,checkpointWitnessSuccessionHash106,checkpointWitnessSuccessionWitnessDigest106,verifyCheckpointWitnessSuccessionCheckpoints106,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_ATTESTATION_POSITION_106 as genesis106} from '../src/cas-receipt-signer-succession-checkpoint-witness-checkpoints-106.mjs';
@@ -3868,5 +3869,109 @@ test('NEO-108 forged upstream checkpoint remains HOLD',()=>{
 test('NEO-108 proposal signature ordering and roster order irrelevant',()=>{
  const f=fixture108();f.attestations108.reverse();f.newRoster108.reverse();
  assert.equal(check108(f).ok,true);
+});
+
+function fixture109(){
+ const f=fixture108();
+ const context={register:f.witnessEntries105,upstream:f.registerContext105,
+  registerFloor:f.registerFloor105||genesis105,checkpoints:f.checkpoints106,
+  witnessSnapshots:f.witnessSnapshots107,externalWitnessPin:f.witnessPin106,
+  checkpointFloor:f.checkpointFloor106||genesis106};
+ const entry=(proposal,attestations,prev=genesis109.head,sequence=1,
+  newRoster=f.newRoster108,reviewers=f.reviewers108)=>{
+  const body={sequence,previousHash:prev,proposal,newRoster,attestations,reviewers};
+  return {...body,hash:checkpointWitnessSuccessionProposalEntryHash109(
+   sequence,prev,proposal,newRoster,attestations,reviewers)};
+ };
+ return {...f,registerContext109:context,entry109:entry,
+  witnessEntries109:[entry(f.proposal108,f.attestations108)]};
+}
+const check109=f=>verifyCheckpointWitnessSuccessionProposalRegister109(
+ f.witnessEntries109,f.registerContext109,f.registerFloor109||genesis109);
+function secondSigned109(f,alternative=false){
+ const extra=generateKeyPairSync('ed25519');
+ const newRoster=alternative?[{...f.witnessRoster106[0]},{namespace,
+  custodianId:'archive-109-rival',publicKeyPem:pem(extra),status:'ACTIVE'}]:
+  f.newRoster108.map(x=>({...x}));
+ const proposal={...f.proposal108,transitionId:'checkpoint-witness-109-second',
+  proposedWitnessDigest:checkpointWitnessSuccessionWitnessDigest106(namespace,newRoster)};
+ const signOne=(role,signerId,k)=>({role,signerId,
+  signature:sign(null,checkpointWitnessSuccessionPayload108(proposal,role,signerId),
+   k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.witnessKeys106.map(([id,k])=>signOne('OLD_CHECKPOINT_WITNESS',id,k)),
+  signOne('NEW_CHECKPOINT_WITNESS',f.witnessKeys106[0][0],f.witnessKeys106[0][1]),
+  signOne('NEW_CHECKPOINT_WITNESS',alternative?'archive-109-rival':'archive-108-new',
+   alternative?extra:f.incoming108),
+  signOne('OWNER','owner-071',f.owner),
+  signOne('SECURITY','security-071',f.security)];
+ return f.entry109(proposal,attestations,f.witnessEntries109[0].hash,2,newRoster);
+}
+test('NEO-109 fully signed witness proposal history verifies HOLD only',()=>{
+ const r=check109(fixture109());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'CHECKPOINT_WITNESS_SUCCESSION_PROPOSAL_REGISTER_VERIFIED_HOLD');
+ assert.equal(r.candidate.position.count,1);
+});
+test('NEO-109 exact independent first register floor accepted',()=>{
+ const f=fixture109();f.registerFloor109={count:1,head:f.witnessEntries109[0].hash};
+ assert.equal(check109(f).ok,true);
+});
+test('NEO-109 independent floor detects split-view fork',()=>{
+ const f=fixture109();f.registerFloor109={count:1,head:'f'.repeat(64)};
+ assert.equal(check109(f).reason,'NEO_109_EXTERNAL_REGISTER_FORK');
+});
+test('NEO-109 register truncation below authenticated floor refused',()=>{
+ const f=fixture109();f.registerFloor109={count:1,head:f.witnessEntries109[0].hash};
+ f.witnessEntries109=[];
+ assert.equal(check109(f).reason,'NEO_109_REGISTER_ROLLBACK');
+});
+test('NEO-109 wrong predecessor breaks cryptographic chain',()=>{
+ const f=fixture109();f.witnessEntries109[0].previousHash='f'.repeat(64);
+ assert.equal(check109(f).reason,'NEO_109_BROKEN_REGISTER_CHAIN');
+});
+test('NEO-109 modified hash commitment is rejected',()=>{
+ const f=fixture109();f.witnessEntries109[0].hash='f'.repeat(64);
+ assert.equal(check109(f).reason,'NEO_109_TAMPERED_REGISTER_ENTRY');
+});
+test('NEO-109 replayed transition identifier refused',()=>{
+ const f=fixture109();f.witnessEntries109.push(
+  f.entry109(f.proposal108,f.attestations108,f.witnessEntries109[0].hash,2));
+ assert.equal(check109(f).reason,'NEO_109_REPLAYED_TRANSITION_ID');
+});
+test('NEO-109 duplicate signed witness destination quarantined',()=>{
+ const f=fixture109();f.witnessEntries109.push(secondSigned109(f));
+ assert.equal(check109(f).reason,'NEO_109_DUPLICATE_SIGNED_WITNESS_PROPOSAL');
+});
+test('NEO-109 conflicting signed witness successor quarantined',()=>{
+ const f=fixture109();f.witnessEntries109.push(secondSigned109(f,true));
+ assert.equal(check109(f).reason,'NEO_109_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
+});
+test('NEO-109 forged old witness attestation fails full replay',()=>{
+ const f=fixture109();f.witnessEntries109[0].attestations[0].signature=
+  sign(null,checkpointWitnessSuccessionPayload108(f.proposal108,
+   'OLD_CHECKPOINT_WITNESS','archive-106-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check109(f).reason,'NEO_108_NEO_108_FORGED_ATTESTATION');
+});
+test('NEO-109 broken upstream NEO-090 checkpoint floor refused',()=>{
+ const f=fixture109();f.registerContext109.checkpointFloor={count:1,head:'f'.repeat(64)};
+ assert.match(check109(f).reason,/^NEO_108_NEO_107_/);
+});
+test('NEO-109 signature, reviewer and roster permutations preserve commitment',()=>{
+ const f=fixture109(),row=f.witnessEntries109[0],digest=row.hash;
+ row.attestations.reverse();row.reviewers.reverse();row.newRoster.reverse();
+ assert.equal(checkpointWitnessSuccessionProposalEntryHash109(
+  row.sequence,row.previousHash,row.proposal,row.newRoster,
+  row.attestations,row.reviewers),digest);
+ assert.equal(check109(f).ok,true);
+});
+test('NEO-109 activation attempt refused by NEO-092',()=>{
+ const f=fixture109();f.witnessEntries109[0].proposal.action='ACTIVATE';
+ assert.equal(check109(f).reason,'NEO_108_INVALID_NEO_108_INPUT');
+});
+test('NEO-109 invalid independent floor fails closed',()=>{
+ const f=fixture109();f.registerFloor109={count:1,head:'invalid'};
+ assert.equal(check109(f).reason,'INVALID_NEO_109_INPUT');
 });
 
