@@ -1,3 +1,4 @@
+import {checkpointWitnessSuccessionPrefixDigest118,checkpointWitnessSuccessionPayload118,checkpointWitnessSuccessionHash118,checkpointWitnessSuccessionWitnessDigest118,verifyCheckpointWitnessSuccessionCheckpoints118,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_ATTESTATION_POSITION_118 as genesis118} from '../src/cas-receipt-signer-succession-checkpoint-witness-checkpoints-118.mjs';
 import {checkpointWitnessSuccessionProposalEntryHash117,verifyCheckpointWitnessSuccessionProposalRegister117,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_PROPOSAL_REGISTER_POSITION_117 as genesis117} from '../src/cas-receipt-signer-succession-checkpoint-witness-register-117.mjs';
 import {checkpointWitnessSuccessionPayload116,verifyCheckpointWitnessSuccession116} from '../src/cas-receipt-signer-succession-checkpoint-witness-transition-116.mjs';
 import {verifyHistoricalCheckpointWitnessSuccessionWitnesses115} from '../src/cas-receipt-signer-succession-checkpoint-witness-history-continuity-115.mjs';
@@ -4795,5 +4796,115 @@ test('NEO-117 activation attempt refused by NEO-092',()=>{
 test('NEO-117 invalid independent floor fails closed',()=>{
  const f=fixture117();f.registerFloor117={count:1,head:'invalid'};
  assert.equal(check117(f).reason,'INVALID_NEO_117_INPUT');
+});
+
+function fixture118(){
+ const f=fixture117();
+ const witnessKeys=[['archive-118-a',generateKeyPairSync('ed25519')],
+  ['archive-118-b',generateKeyPairSync('ed25519')]];
+ const witnessRoster=witnessKeys.map(([custodianId,k])=>({namespace,custodianId,
+  publicKeyPem:pem(k),status:'ACTIVE'}));
+ const witnessPin={namespace,witnessDigest:checkpointWitnessSuccessionWitnessDigest118(
+  namespace,witnessRoster)};
+ const prior=check117(f);assert.equal(prior.ok,true);
+ const body={schema:'NEO-118-WITNESS-SUCCESSION-CHECKPOINT-v1',namespace,
+  checkpointId:'checkpoint-118-001',sequence:1,previousHash:genesis118.head,
+  registerPosition:{...prior.candidate.position},
+  registerHistoryDigest:checkpointWitnessSuccessionPrefixDigest118(prior.candidate.verified),
+  action:'ATTEST_WITNESS_PROPOSAL_HISTORY_HOLD'};
+ const attestations=witnessKeys.map(([custodianId,k])=>({custodianId,signature:sign(null,
+  checkpointWitnessSuccessionPayload118(body,custodianId),
+  k.privateKey).toString('base64')}));
+ const cp={body,attestations,hash:checkpointWitnessSuccessionHash118(body,attestations)};
+ return {...f,witnessKeys118:witnessKeys,witnessRoster118:witnessRoster,
+  witnessPin118:witnessPin,checkpoints118:[cp]};
+}
+const check118=f=>verifyCheckpointWitnessSuccessionCheckpoints118(
+ f.witnessEntries117,f.registerContext117,f.registerFloor117||genesis117,
+ f.checkpoints118,f.witnessRoster118,f.witnessPin118,
+ f.checkpointFloor118||genesis118);
+test('NEO-118 fully signed witness succession register checkpoints HOLD only',()=>{
+ const r=check118(fixture118());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'INDEPENDENT_CHECKPOINT_WITNESS_SUCCESSION_CHECKPOINTS_VERIFIED_HOLD');
+ assert.equal(r.candidate.registerPosition.count,1);
+});
+test('NEO-118 exact externally trusted checkpoint floor accepted',()=>{
+ const f=fixture118();f.checkpointFloor118={count:1,head:f.checkpoints118[0].hash};
+ assert.equal(check118(f).ok,true);
+});
+test('NEO-118 independently pinned checkpoint fork rejected',()=>{
+ const f=fixture118();f.checkpointFloor118={count:1,head:'f'.repeat(64)};
+ assert.equal(check118(f).reason,'NEO_118_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-118 historical truncation below independent floor refused',()=>{
+ const f=fixture118();f.checkpointFloor118={count:1,head:f.checkpoints118[0].hash};
+ f.checkpoints118=[];
+ assert.equal(check118(f).reason,'INVALID_NEO_118_INPUT_OR_ROLLBACK');
+});
+test('NEO-118 missing witness signature rejects quorum',()=>{
+ const f=fixture118();f.checkpoints118[0].attestations.pop();
+ assert.equal(check118(f).reason,'NEO_118_WITNESS_QUORUM_MISSING');
+});
+test('NEO-118 duplicate witness cannot satisfy quorum',()=>{
+ const f=fixture118();f.checkpoints118[0].attestations[1]=
+  {...f.checkpoints118[0].attestations[0]};
+ assert.equal(check118(f).reason,'NEO_118_DUPLICATE_OR_UNKNOWN_WITNESS');
+});
+test('NEO-118 forged independent Ed25519 witness signature rejected',()=>{
+ const f=fixture118(),b=f.checkpoints118[0].body;
+ f.checkpoints118[0].attestations[0].signature=sign(null,
+  checkpointWitnessSuccessionPayload118(b,'archive-118-a'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check118(f).reason,'NEO_118_FORGED_WITNESS_SIGNATURE');
+});
+test('NEO-118 changed independently pinned witness root rejected',()=>{
+ const f=fixture118();f.witnessRoster118[0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check118(f).reason,'NEO_118_EXTERNAL_WITNESS_PIN_MISMATCH');
+});
+test('NEO-118 previous NEO-110 checkpoint witness key cannot be reused',()=>{
+ const f=fixture118();f.witnessRoster118[0].publicKeyPem=f.witnessRoster114[0].publicKeyPem;
+ f.witnessPin118.witnessDigest=checkpointWitnessSuccessionWitnessDigest118(
+  namespace,f.witnessRoster118);
+ assert.equal(check118(f).reason,'NEO_118_NONINDEPENDENT_WITNESS_KEY');
+});
+test('NEO-118 proposed NEO-112 witness key cannot be reused',()=>{
+ const f=fixture118();f.witnessRoster118[0].publicKeyPem=f.newRoster116[1].publicKeyPem;
+ f.witnessPin118.witnessDigest=checkpointWitnessSuccessionWitnessDigest118(
+  namespace,f.witnessRoster118);
+ assert.equal(check118(f).reason,'NEO_118_NONINDEPENDENT_WITNESS_KEY');
+});
+test('NEO-118 old NEO-086 checkpoint signer key cannot be reused',()=>{
+ const f=fixture118();f.witnessRoster118[0].publicKeyPem=f.signerRoster086[0].publicKeyPem;
+ f.witnessPin118.witnessDigest=checkpointWitnessSuccessionWitnessDigest118(
+  namespace,f.witnessRoster118);
+ assert.equal(check118(f).reason,'NEO_118_NONINDEPENDENT_WITNESS_KEY');
+});
+test('NEO-118 revoked witness roster rejected',()=>{
+ const f=fixture118();f.witnessRoster118[0].status='REVOKED';
+ assert.equal(check118(f).reason,'NEO_118_INVALID_WITNESS_ROSTER');
+});
+test('NEO-118 tampered NEO-113 proposal register rejected upstream',()=>{
+ const f=fixture118();f.witnessEntries117[0].hash='f'.repeat(64);
+ assert.match(check118(f).reason,/^NEO_117_/);
+});
+test('NEO-118 altered historical register prefix rejected',()=>{
+ const f=fixture118();f.checkpoints118[0].body.registerHistoryDigest='f'.repeat(64);
+ assert.equal(check118(f).reason,'NEO_118_REGISTER_COMMITMENT_MISMATCH');
+});
+test('NEO-118 altered checkpoint hash rejected',()=>{
+ const f=fixture118();f.checkpoints118[0].hash='f'.repeat(64);
+ assert.equal(check118(f).reason,'NEO_118_CHECKPOINT_HASH_MISMATCH');
+});
+test('NEO-118 canonical attestation ordering does not alter checkpoint hash',()=>{
+ const f=fixture118(),cp=f.checkpoints118[0],digest=cp.hash;
+ cp.attestations.reverse();f.witnessRoster118.reverse();
+ assert.equal(checkpointWitnessSuccessionHash118(cp.body,cp.attestations),digest);
+ assert.equal(check118(f).ok,true);
+});
+test('NEO-118 unsigned register suffix remains HOLD',()=>{
+ const f=fixture118();f.checkpoints118=[];
+ assert.equal(check118(f).reason,'NEO_118_UNATTESTED_REGISTER_SUFFIX');
 });
 
