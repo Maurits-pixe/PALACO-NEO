@@ -1,3 +1,4 @@
+import {checkpointWitnessSuccessionPayload120,verifyCheckpointWitnessSuccession120} from '../src/cas-receipt-signer-succession-checkpoint-witness-transition-120.mjs';
 import {verifyHistoricalCheckpointWitnessSuccessionWitnesses119} from '../src/cas-receipt-signer-succession-checkpoint-witness-history-continuity-119.mjs';
 import {checkpointWitnessSuccessionPrefixDigest118,checkpointWitnessSuccessionPayload118,checkpointWitnessSuccessionHash118,checkpointWitnessSuccessionWitnessDigest118,verifyCheckpointWitnessSuccessionCheckpoints118,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_ATTESTATION_POSITION_118 as genesis118} from '../src/cas-receipt-signer-succession-checkpoint-witness-checkpoints-118.mjs';
 import {checkpointWitnessSuccessionProposalEntryHash117,verifyCheckpointWitnessSuccessionProposalRegister117,INITIAL_CHECKPOINT_WITNESS_SUCCESSION_PROPOSAL_REGISTER_POSITION_117 as genesis117} from '../src/cas-receipt-signer-succession-checkpoint-witness-register-117.mjs';
@@ -4988,5 +4989,117 @@ test('NEO-119 forged upstream NEO-097 register cannot be laundered',()=>{
 test('NEO-119 tampered checkpoint hash remains denied',()=>{
  const f=fixture119();f.checkpoints118[0].hash='f'.repeat(64);
  assert.equal(check119(f).reason,'NEO_118_NEO_118_CHECKPOINT_HASH_MISMATCH');
+});
+
+function fixture120(){
+ const f=fixture119(),incoming=generateKeyPairSync('ed25519');
+ const newRoster=[{...f.witnessRoster118[0]},{namespace,
+  custodianId:'archive-120-new',publicKeyPem:pem(incoming),status:'ACTIVE'}];
+ const upstream=check119(f);assert.equal(upstream.ok,true);
+ const proposal={schema:'NEO-120-CHECKPOINT-WITNESS-SUCCESSION-v1',namespace,
+  transitionId:'checkpoint-witness-120-001',
+  checkpointPosition:{...upstream.candidate.checkpointPosition},
+  registerPosition:{...upstream.candidate.registerPosition},
+  previousWitnessDigest:f.witnessPin118.witnessDigest,
+  proposedWitnessDigest:checkpointWitnessSuccessionWitnessDigest118(namespace,newRoster),
+  action:'PROPOSE_CHECKPOINT_WITNESS_SUCCESSION_HOLD'};
+ const reviewers=f.registerContext117.upstream.upstream.upstream.upstream.upstream.upstream.upstream.upstream.upstream.upstream.historyTrust.reviewerTrust
+  .map(x=>({...x}));
+ const endorsement=(role,signerId,k)=>({role,signerId,
+  signature:sign(null,checkpointWitnessSuccessionPayload120(proposal,role,signerId),
+   k.privateKey).toString('base64')});
+ const attestations=[
+  ...f.witnessKeys118.map(([id,k])=>endorsement('OLD_CHECKPOINT_WITNESS',id,k)),
+  endorsement('NEW_CHECKPOINT_WITNESS',f.witnessKeys118[0][0],f.witnessKeys118[0][1]),
+  endorsement('NEW_CHECKPOINT_WITNESS','archive-120-new',incoming),
+  endorsement('OWNER','owner-071',f.owner),
+  endorsement('SECURITY','security-071',f.security)];
+ return {...f,incoming120:incoming,newRoster120:newRoster,proposal120:proposal,
+  reviewers120:reviewers,attestations120:attestations};
+}
+const check120=f=>verifyCheckpointWitnessSuccession120(
+ f.witnessEntries117,f.registerContext117,f.registerFloor117||genesis117,
+ f.checkpoints118,f.witnessSnapshots119,f.witnessPin118,
+ f.checkpointFloor118||genesis118,f.proposal120,f.newRoster120,
+ f.attestations120,f.reviewers120);
+test('NEO-120 old/new witness and OWNER/SECURITY signatures verify HOLD only',()=>{
+ const r=check120(fixture120());
+ assert.equal(r.ok,true);assert.equal(r.authorized,false);
+ assert.equal(r.phase,'CHECKPOINT_WITNESS_SUCCESSION_EVIDENCE_VERIFIED_HOLD');
+});
+test('NEO-120 exact externally authenticated historical floor accepted',()=>{
+ const f=fixture120();f.checkpointFloor118={count:1,head:f.checkpoints118[0].hash};
+ assert.equal(check120(f).ok,true);
+});
+test('NEO-120 missing old checkpoint witness denies quorum',()=>{
+ const f=fixture120();f.attestations120.shift();
+ assert.equal(check120(f).reason,'NEO_120_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-120 missing new checkpoint witness denies quorum',()=>{
+ const f=fixture120();f.attestations120.splice(3,1);
+ assert.equal(check120(f).reason,'NEO_120_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-120 missing SECURITY endorsement denies quorum',()=>{
+ const f=fixture120();f.attestations120.pop();
+ assert.equal(check120(f).reason,'NEO_120_ATTESTATION_QUORUM_MISSING');
+});
+test('NEO-120 forged incoming Ed25519 witness endorsement refused',()=>{
+ const f=fixture120();f.attestations120[3].signature=sign(null,
+  checkpointWitnessSuccessionPayload120(f.proposal120,
+   'NEW_CHECKPOINT_WITNESS','archive-120-new'),
+  generateKeyPairSync('ed25519').privateKey).toString('base64');
+ assert.equal(check120(f).reason,'NEO_120_FORGED_ATTESTATION');
+});
+test('NEO-120 repeated role and identity cannot vote twice',()=>{
+ const f=fixture120();f.attestations120[1]={...f.attestations120[0]};
+ assert.equal(check120(f).reason,'NEO_120_DUPLICATE_OR_UNKNOWN_SIGNER');
+});
+test('NEO-120 altered historical checkpoint anchor denied',()=>{
+ const f=fixture120();f.proposal120.checkpointPosition.head='f'.repeat(64);
+ assert.equal(check120(f).reason,'NEO_120_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-120 altered historical register anchor denied',()=>{
+ const f=fixture120();f.proposal120.registerPosition.head='f'.repeat(64);
+ assert.equal(check120(f).reason,'NEO_120_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-120 uncommitted successor public key denied',()=>{
+ const f=fixture120();f.newRoster120[1].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check120(f).reason,'NEO_120_INDEPENDENT_ANCHOR_MISMATCH');
+});
+test('NEO-120 untrusted OWNER reviewer key refused',()=>{
+ const f=fixture120();f.reviewers120[0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.equal(check120(f).reason,'NEO_120_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-120 reviewer key cannot also be checkpoint witness',()=>{
+ const f=fixture120();f.reviewers120[0].publicKeyPem=f.witnessRoster118[0].publicKeyPem;
+ assert.equal(check120(f).reason,'NEO_120_NONINDEPENDENT_REVIEWER');
+});
+test('NEO-120 revoked reviewer refused',()=>{
+ const f=fixture120();f.reviewers120[1].status='REVOKED';
+ assert.equal(check120(f).reason,'NEO_120_INVALID_REVIEWER');
+});
+test('NEO-120 unchanged witness roster rejected as succession',()=>{
+ const f=fixture120();f.proposal120.proposedWitnessDigest=
+  f.proposal120.previousWitnessDigest;
+ assert.equal(check120(f).reason,'INVALID_NEO_120_INPUT');
+});
+test('NEO-120 activation command prohibited',()=>{
+ const f=fixture120();f.proposal120.action='ACTIVATE';
+ assert.equal(check120(f).reason,'INVALID_NEO_120_INPUT');
+});
+test('NEO-120 upstream historic witness replacement refused',()=>{
+ const f=fixture120();f.witnessSnapshots119[0][0].publicKeyPem=
+  pem(generateKeyPairSync('ed25519'));
+ assert.match(check120(f).reason,/^NEO_119_/);
+});
+test('NEO-120 forged upstream checkpoint remains HOLD',()=>{
+ const f=fixture120();f.checkpoints118[0].hash='f'.repeat(64);
+ assert.match(check120(f).reason,/^NEO_119_NEO_118_/);
+});
+test('NEO-120 proposal signature ordering and roster order irrelevant',()=>{
+ const f=fixture120();f.attestations120.reverse();f.newRoster120.reverse();
+ assert.equal(check120(f).ok,true);
 });
 
