@@ -4294,8 +4294,8 @@ function fixture113(){
   return {...body,hash:checkpointWitnessSuccessionProposalEntryHash113(
    sequence,prev,proposal,newRoster,attestations,reviewers)};
  };
- return {...f,registerContext109:context,entry113:entry,
-  witnessEntries109:[entry(f.proposal112,f.attestations112)]};
+ return {...f,registerContext113:context,entry113:entry,
+  witnessEntries113:[entry(f.proposal112,f.attestations112)]};
 }
 const check113=f=>verifyCheckpointWitnessSuccessionProposalRegister113(
  f.witnessEntries113,f.registerContext113,f.registerFloor113||genesis113);
