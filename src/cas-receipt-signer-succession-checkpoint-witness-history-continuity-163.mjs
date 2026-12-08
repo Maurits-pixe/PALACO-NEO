@@ -36,7 +36,6 @@ export function verifyHistoricalCheckpointWitnessSuccessionWitnesses163(
   return fail('INVALID_NEO_163_INPUT');
  const first=witnessSnapshots[0],identities=new Map(),keyOwners=new Map();
  const checkpointIds=new Set();
- const signerFingerprints=new Map();
  let previousHash='0'.repeat(64),previousRegisterCount=0;
  for(let i=0;i<witnessSnapshots.length;i++){
   const roster=witnessSnapshots[i];
@@ -56,7 +55,6 @@ export function verifyHistoricalCheckpointWitnessSuccessionWitnesses163(
    if(keyOwners.has(fp)&&keyOwners.get(fp)!==entry.custodianId)
     return fail('NEO_163_HISTORICAL_WITNESS_ID_REASSIGNMENT');
    identities.set(entry.custodianId,fp);keyOwners.set(fp,entry.custodianId);
-   signerFingerprints.set(entry.custodianId,fp);
   }
   const checkpoint=checkpoints[i];
   if(!exact(checkpoint,['body','attestations','hash'])||
