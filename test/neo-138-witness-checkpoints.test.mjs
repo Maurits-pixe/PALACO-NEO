@@ -108,10 +108,13 @@ test('NEO-138 rejects malformed signature encoding',()=>{
  assert.throws(()=>hash(b,[{custodianId:'witness-a',signature:'invalid'},
  {custodianId:'witness-b',signature:'invalid'}]),/INVALID_NEO_138_ATTESTATIONS/);
 });
-test('NEO-138 rejects checkpoint hash containing unknown attester',()=>{
- const b=body(),sig='A'.repeat(86)+'==';
- assert.throws(()=>hash(b,[{custodianId:'unknown',signature:sig},
- {custodianId:'witness-b',signature:sig}]),/INVALID_NEO_138_ATTESTATIONS/);
+test('NEO-138 checkpoint hash commits attester identities; trust verified separately',()=>{
+ const b=body(),sig=Buffer.alloc(64).toString('base64');
+ const known=hash(b,[{custodianId:'witness-a',signature:sig},
+ {custodianId:'witness-b',signature:sig}]);
+ const unknown=hash(b,[{custodianId:'unknown',signature:sig},
+ {custodianId:'witness-b',signature:sig}]);
+ assert.notEqual(known,unknown);
 });
 test('NEO-138 refuses externally pinned checkpoint position with extra fields',()=>{
  hold(deny([],{count:0,head:z,allow:true}));
