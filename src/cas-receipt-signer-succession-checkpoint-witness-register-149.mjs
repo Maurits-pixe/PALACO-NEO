@@ -41,7 +41,7 @@ export function checkpointWitnessSuccessionProposalEntryHash149(sequence,previou
     proposal.schema!=='NEO-148-CHECKPOINT-WITNESS-SUCCESSION-v1'||
     proposal.action!=='PROPOSE_CHECKPOINT_WITNESS_SUCCESSION_HOLD'||
     !ident(proposal.namespace)||!ident(proposal.transitionId)||
-    !Array.isArray(attestations)||attestations.length<1||attestations.length>34||
+    !Array.isArray(attestations)||attestations.length>34||
     !Array.isArray(reviewers)||reviewers.length!==2)
   throw new TypeError('INVALID_NEO_149_ENTRY');
  let rosterDigest;
