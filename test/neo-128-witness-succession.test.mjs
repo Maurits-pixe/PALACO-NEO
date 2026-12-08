@@ -9,9 +9,9 @@ const proposal=()=>({schema:'NEO-128-CHECKPOINT-WITNESS-SUCCESSION-v1',
  namespace:'neo128',transitionId:'transition-128',checkpointPosition:pos(),
  registerPosition:pos(),previousWitnessDigest:a,proposedWitnessDigest:b,
  action:'PROPOSE_CHECKPOINT_WITNESS_SUCCESSION_HOLD'});
-const deny=(p,more={})=>verifyCheckpointWitnessSuccession128(
+const deny=p=>verifyCheckpointWitnessSuccession128(
  [],{},null,[],[],{namespace:'neo128',witnessDigest:a},null,p,[],
- [],[],...more);
+ [],[]);
 const denied=r=>{assert.equal(r.ok,false);assert.equal(r.phase,'HOLD');
  assert.equal(r.authorized,false);assert.equal(r.candidate,null);};
 
