@@ -1,3 +1,5 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {types} from 'node:util';
 import {createHash,createPublicKey,verify as nativeVerify} from 'node:crypto';
 
 // NEO-214: shared bounded scanner, independent of all checkpoint verifiers.
@@ -9,9 +11,15 @@ const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
 const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192});
-let activeScope=null;
+// NEO-227: retain a closed scope marker in descendant async contexts.
+// An escaped continuation cannot silently obtain a fresh crypto budget.
+const scopeStorage=new AsyncLocalStorage();
+const ASYNC_BOUNDARY='NEO_227_ASYNC_SCOPE_BOUNDARY';
+const CLOSED_SCOPE='NEO_227_CLOSED_SCOPE';
 const charge=(kind,amount)=>{
+ const activeScope=scopeStorage.getStore();
  if(!activeScope)return null;
+ if(activeScope.closed)return CLOSED_SCOPE;
  if(activeScope.exhausted)return activeScope.exhausted;
  if(amount>TOTAL_LIMITS[kind]-activeScope[kind]){
   activeScope.exhausted=kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
@@ -20,20 +28,39 @@ const charge=(kind,amount)=>{
  activeScope[kind]+=amount;
  return null;
 };
-export function withHistoricalScanBudget(work,onExhaustion=fail){
- if(activeScope){
-  if(activeScope.exhausted)return onExhaustion(activeScope.exhausted);
-  const result=work();
-  return activeScope.exhausted?onExhaustion(activeScope.exhausted):result;
+function unsafeResult(value){
+ if(value===null||(typeof value!=='object'&&typeof value!=='function'))return false;
+ // Do not invoke user-provided then getters or proxy traps.
+ if(types.isPromise(value)||typeof value==='function')return true;
+ let node=value;
+ for(let depth=0;node!==null;depth++){
+  if(depth>=16||types.isProxy(node))return true;
+  const d=Object.getOwnPropertyDescriptor(node,'then');
+  if(d)return !Object.hasOwn(d,'value')||typeof d.value==='function';
+  node=Object.getPrototypeOf(node);
  }
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null};
- activeScope=scope;
- try{
-  const result=work();
-  // Exhaustion is sticky even if a nested result was discarded.
-  if(scope.exhausted)return onExhaustion(scope.exhausted);
-  return result;
- }finally{activeScope=null;}
+ return false;
+}
+function executeSync(scope,work,onExhaustion){
+ if(scope.closed)return onExhaustion(CLOSED_SCOPE);
+ if(scope.exhausted)return onExhaustion(scope.exhausted);
+ if(typeof work!=='function'||types.isProxy(work)||types.isAsyncFunction(work)||types.isGeneratorFunction(work)){
+  scope.exhausted=ASYNC_BOUNDARY;
+  return onExhaustion(scope.exhausted);
+ }
+ const result=work();
+ if(!scope.exhausted&&unsafeResult(result))scope.exhausted=ASYNC_BOUNDARY;
+ // Exhaustion is sticky across nested and root calls.
+ return scope.exhausted?onExhaustion(scope.exhausted):result;
+}
+export function withHistoricalScanBudget(work,onExhaustion=fail){
+ const activeScope=scopeStorage.getStore();
+ if(activeScope)return executeSync(activeScope,work,onExhaustion);
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null,closed:false};
+ return scopeStorage.run(scope,()=>{
+  try{return executeSync(scope,work,onExhaustion);}
+  finally{scope.closed=true;}
+ });
 }
 function fingerprint(pem){
  if(typeof pem!=='string'||pem.length<1||pem.length>8192)return null;
