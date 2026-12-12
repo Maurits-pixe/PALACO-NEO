@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
 import {verifySignerConflictCustodyLedger} from './cas-receipt-signer-conflict-custody-ledger.mjs';
 
@@ -98,27 +99,15 @@ export function verifyConflictCustodyCheckpoints(ledger,context,ledgerFloor,
  try{rosterDigest=conflictCustodyCheckpointSignerDigest(trust.namespace,signerTrust);}
  catch{return fail('NEO_078_INVALID_SIGNER_ROOT');}
  if(rosterDigest!==trust.signerDigest)return fail('NEO_078_EXTERNAL_SIGNER_ROOT_MISMATCH');
- const keys=new Map(),fingerprints=new Set();
+ const keys=new Map();
  for(const t of signerTrust){
-  const k=key(t.publicKeyPem),fp=fingerprint(k);
-  keys.set(t.custodianId,k);fingerprints.add(fp);
+  const k=key(t.publicKeyPem);
+  keys.set(t.custodianId,k);
  }
  // Attesters must use keys distinct from all reachable upstream custody,
  // checkpoint signing, proposal signer and reviewer roles.
- const excluded=[];
- for(const row of ledger)for(const t of row.custodianTrust)excluded.push(t.publicKeyPem);
- for(const t of context.signerSnapshots.flat())excluded.push(t.publicKeyPem);
- for(const t of context.historyTrust.reviewerTrust)excluded.push(t.publicKeyPem);
- for(const history of context.history)
-  for(const t of [...history.oldRoster,...history.newRoster])excluded.push(t.publicKeyPem);
- for(const row of ledger){
-  for(const t of [...row.first.newRoster,...row.second.newRoster])excluded.push(t.publicKeyPem);
- }
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_078_INVALID_UPSTREAM_KEY');
-  if(fingerprints.has(fingerprint(k)))return fail('NEO_078_NONINDEPENDENT_CHECKPOINT_SIGNER');
- }
+ const separation=verifyHistoricalWitnessKeySeparation078(signerTrust,context,ledger);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0,namespace=null;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
@@ -169,4 +158,8 @@ export function verifyConflictCustodyCheckpoints(ledger,context,ledgerFloor,
    position:Object.freeze({count:checkpoints.length,head:previousHash}),
    ledgerPosition:position,checkpoints:Object.freeze(verified)
   })});
+}
+
+export function verifyHistoricalWitnessKeySeparation078(roster,context,register){
+ return scanHistoricalWitnessKeys(78,roster,context,register);
 }

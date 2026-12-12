@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
 import {verifyCustodianTransitionHistory} from './cas-receipt-custodian-transition-history.mjs';
 
@@ -76,15 +77,8 @@ export function verifyCustodianHistoryAttestations(history,historyTrust,checkpoi
   fingerprints.add(fp);keys.set(t.custodianId,k);
  }
  // Independent attesters cannot use a reviewer or transition custodian key.
- const excluded=[];
- for(const r of historyTrust.reviewerTrust||[])excluded.push(r.publicKeyPem);
- for(const record of history){
-  for(const r of [...record.oldRoster,...record.newRoster])excluded.push(r.publicKeyPem);
- }
- for(const pem of excluded){
-  const k=key(pem);if(!k)return fail('NEO_072_BAD_UPSTREAM_TRUST_KEY');
-  if(fingerprints.has(fingerprint(k)))return fail('NEO_072_NONINDEPENDENT_ATTESTER');
- }
+ const separation=verifyHistoricalWitnessKeySeparation072(signerTrust,historyTrust,history);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0,namespace=null;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
@@ -131,4 +125,8 @@ export function verifyCustodianHistoryAttestations(history,historyTrust,checkpoi
    position:Object.freeze({count:checkpoints.length,head:previousHash}),
    historyPosition:historical.candidate.position,checkpoints:Object.freeze(verified)
   })});
+}
+
+export function verifyHistoricalWitnessKeySeparation072(roster,context,register){
+ return scanHistoricalWitnessKeys(72,roster,context,register);
 }

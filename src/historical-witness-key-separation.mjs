@@ -13,10 +13,11 @@ function fingerprint(pem){
  }catch{return null;}
 }
 export function scanHistoricalWitnessKeys(version,witnessRoster,context,register){
- if(!Number.isSafeInteger(version)||version<82||version>210||(version-82)%4!==0)return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
+ if(!Number.isSafeInteger(version)||(version!==72&&version!==78&&(version<82||version>210||(version-82)%4!==0)))return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
  const reason=suffix=>'NEO_'+String(version).padStart(3,'0')+'_'+suffix;
- const rosterError=version===86?'INVALID_SIGNER_ROSTER':'INVALID_WITNESS_ROSTER';
- const reuseError=version===86?'NONINDEPENDENT_SIGNER_KEY':'NONINDEPENDENT_WITNESS_KEY';
+ const rosterError=version===78?'INVALID_SIGNER_ROOT':(version===72||version===86)?'INVALID_SIGNER_ROSTER':'INVALID_WITNESS_ROSTER';
+ const reuseError=version===72?'NONINDEPENDENT_ATTESTER':version===78?'NONINDEPENDENT_CHECKPOINT_SIGNER':version===86?'NONINDEPENDENT_SIGNER_KEY':'NONINDEPENDENT_WITNESS_KEY';
+ const invalidKeyError=version===72?'BAD_UPSTREAM_TRUST_KEY':'INVALID_UPSTREAM_KEY';
  const witnessFps=new Set(),seen=new WeakSet(),checkedKeys=new Map();
  const pending=[context,register];
  let visited=0;
@@ -45,11 +46,11 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
     if(!d||!Object.hasOwn(d,'value'))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
     const value=d.value;
     if(name==='publicKeyPem'){
-     if(typeof value!=='string'||value.length>8192)return fail(reason('INVALID_UPSTREAM_KEY'));
+     if(typeof value!=='string'||value.length>8192)return fail(reason(invalidKeyError));
      let fp=checkedKeys.get(value);
      if(!fp){
       fp=fingerprint(value);
-      if(!fp)return fail(reason('INVALID_UPSTREAM_KEY'));
+      if(!fp)return fail(reason(invalidKeyError));
       checkedKeys.set(value,fp);
      }
      if(witnessFps.has(fp))return fail(reason(reuseError));
