@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {inspectHandoffWitnessConflict,verifyHandoffCheckpointHistory}
  from './cas-handoff-checkpoints.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
@@ -66,7 +67,7 @@ export function handoffConflictEntryHash(body,reviews){
  * checkpoint history must both verify. External trust roots are supplied by
  * the caller; cryptographic proof is NOT an operational incident alert.
  */
-export function verifyHandoffConflictJournal(entries,evidence,policy,policyPin,
+function verifyHandoffConflictJournalInternal(entries,evidence,policy,policyPin,
  trustedConflictFloor){
  if(!Array.isArray(entries)||!Array.isArray(evidence)||
     entries.length!==evidence.length||entries.length>64||
@@ -160,3 +161,7 @@ export function verifyHandoffConflictJournal(entries,evidence,policy,policyPin,
    head:previous}),cases:Object.freeze(recorded)})});
 }
 export const INITIAL_HANDOFF_CONFLICT_POSITION=genesis;
+
+export function verifyHandoffConflictJournal(entries,evidence,policy,policyPin,trustedConflictFloor){
+ return withHistoricalScanBudget(()=>verifyHandoffConflictJournalInternal(entries,evidence,policy,policyPin,trustedConflictFloor));
+}

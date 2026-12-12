@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEscalationEvidenceTransfer} from './cas-escalation-evidence-transfer.mjs';
 
@@ -47,7 +48,7 @@ export function escalationReceiptSuccessionEntryHash(body,transfer){
 /** Every NEO-051 package is reverified from its complete original evidence.
  * A separately authenticated monotonic floor is essential for rollback safety.
  */
-export function verifyEscalationReceiptSuccession(records,trustedFloor){
+function verifyEscalationReceiptSuccessionInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!pos(trustedFloor))
   return deny('INVALID_RECEIPT_HISTORY_INPUT');
  if(records.length<trustedFloor.count)return deny('RECEIPT_HISTORY_ROLLBACK');
@@ -115,7 +116,7 @@ export function verifyEscalationReceiptSuccession(records,trustedFloor){
 /** Complete separate NEO-051 verifications, same transfer ID + same signing
  * key, differing transfer digests => contradictory signed archive assertions.
  */
-export function inspectArchiveRecipientContradiction(left,right,recipientId){
+function inspectArchiveRecipientContradictionInternal(left,right,recipientId){
  if(!exact(left,inputFields)||!exact(right,inputFields)||!id(recipientId))
   return deny('INVALID_ARCHIVE_CONFLICT_INPUT');
  const a=verifyEscalationEvidenceTransfer(left.bundle,left.receipts,
@@ -145,3 +146,11 @@ export function inspectArchiveRecipientContradiction(left,right,recipientId){
     left.bundle.namespace,a.candidate.transferId,recipientId,fp,digests])})});
 }
 export const INITIAL_RECEIPT_SUCCESSION_POSITION=genesis;
+
+export function verifyEscalationReceiptSuccession(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyEscalationReceiptSuccessionInternal(records,trustedFloor));
+}
+
+export function inspectArchiveRecipientContradiction(left,right,recipientId){
+ return withHistoricalScanBudget(()=>inspectArchiveRecipientContradictionInternal(left,right,recipientId));
+}

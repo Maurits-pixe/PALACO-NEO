@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyHandoffConflictJournal} from './cas-handoff-conflict-journal.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -61,7 +62,7 @@ export function escalationCheckpointHash(body,witnesses){
  * A key appearing as an escalation reviewer or disputed witness cannot also
  * act as an independent audit custodian in the same checkpoint.
  */
-export function verifyEscalationCheckpointHistory(records,trustedFloor){
+function verifyEscalationCheckpointHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!position(trustedFloor))
   return fail('INVALID_ESCALATION_CHECKPOINT_INPUT');
  if(records.length<trustedFloor.count)return fail('ESCALATION_CHECKPOINT_ROLLBACK');
@@ -164,7 +165,7 @@ export function verifyEscalationCheckpointHistory(records,trustedFloor){
  * creates evidence of inconsistent signed assertions, not proof of which
  * external historical state is correct.
  */
-export function inspectEscalationCustodianConflict(a,b,trust,trustedPredecessor){
+function inspectEscalationCustodianConflictInternal(a,b,trust,trustedPredecessor){
  if(!exact(a,['body','witness'])||!exact(b,['body','witness'])||
     !validBody(a.body)||!validBody(b.body)||!exact(trust,trustFields)||
     !position(trustedPredecessor))
@@ -200,3 +201,11 @@ export function inspectEscalationCustodianConflict(a,b,trust,trustedPredecessor)
     x.namespace,x.checkpointId,x.sequence,x.previousHash,x.policyDigest,states])}));
 }
 export const INITIAL_ESCALATION_CHECKPOINT_POSITION=genesis;
+
+export function verifyEscalationCheckpointHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyEscalationCheckpointHistoryInternal(records,trustedFloor));
+}
+
+export function inspectEscalationCustodianConflict(a,b,trust,trustedPredecessor){
+ return withHistoricalScanBudget(()=>inspectEscalationCustodianConflictInternal(a,b,trust,trustedPredecessor));
+}

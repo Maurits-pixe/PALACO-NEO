@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {inspectReceiptIncidentTransferCheckpointConflict,verifyReceiptIncidentTransferCheckpointHistory}
  from './cas-receipt-incident-transfer-checkpoints.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
@@ -64,7 +65,7 @@ export function receiptTransferConflictEntryHash(body,reviews){
  * distinct ACTIVE OWNER/SECURITY reviewers. External trust roots are assumed
  * authenticated by the caller. Nothing is closed or released.
  */
-export function verifyReceiptTransferConflictJournal(entries,evidence,policy,policyPin,trustedFloor){
+function verifyReceiptTransferConflictJournalInternal(entries,evidence,policy,policyPin,trustedFloor){
  if(!Array.isArray(entries)||!Array.isArray(evidence)||
     entries.length!==evidence.length||entries.length>64||
     !position(trustedFloor))return fail('INVALID_CONFLICT_JOURNAL_INPUT');
@@ -160,3 +161,7 @@ export function verifyReceiptTransferConflictJournal(entries,evidence,policy,pol
    head:previous}),cases:Object.freeze(reported)})});
 }
 export const INITIAL_RECEIPT_TRANSFER_CONFLICT_POSITION=genesis;
+
+export function verifyReceiptTransferConflictJournal(entries,evidence,policy,policyPin,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptTransferConflictJournalInternal(entries,evidence,policy,policyPin,trustedFloor));
+}

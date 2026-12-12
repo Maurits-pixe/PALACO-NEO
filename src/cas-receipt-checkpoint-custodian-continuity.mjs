@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyReceiptTransferIncidentReceiptCheckpointHistory} from './cas-receipt-transfer-incident-receipt-checkpoints.mjs';
 
@@ -43,7 +44,7 @@ export function receiptCheckpointCustodianRosterDigest(namespace,roster){
  return createHash('sha256').update(JSON.stringify([
   'PALACO-NEO-069-INDEPENDENT-ROSTER-PIN-v1',namespace,canonical])).digest('hex');
 }
-export function verifyReceiptCheckpointCustodianContinuity(rows,checkpointFloor,trustedRosterPin){
+function verifyReceiptCheckpointCustodianContinuityInternal(rows,checkpointFloor,trustedRosterPin){
  if(!Array.isArray(rows)||!position(checkpointFloor)||
     !exact(trustedRosterPin,['namespace','digest'])||
     !ident(trustedRosterPin.namespace)||!hex(trustedRosterPin.digest))
@@ -69,4 +70,8 @@ export function verifyReceiptCheckpointCustodianContinuity(rows,checkpointFloor,
   rosterDigest:trustedRosterPin.digest,
   namespace:trustedRosterPin.namespace
  }));
+}
+
+export function verifyReceiptCheckpointCustodianContinuity(rows,checkpointFloor,trustedRosterPin){
+ return withHistoricalScanBudget(()=>verifyReceiptCheckpointCustodianContinuityInternal(rows,checkpointFloor,trustedRosterPin));
 }

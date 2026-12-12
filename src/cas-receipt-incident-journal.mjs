@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {inspectReceiptCheckpointEquivocation,verifyReceiptCheckpointHistory}
  from './cas-receipt-checkpoints.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
@@ -62,7 +63,7 @@ export function receiptIncidentEntryHash(body,reviews){
  * NEO-053 checkpoint. The contradictory side must be signed by the SAME
  * pinned custodian key. Never permits incident resolution or release.
  */
-export function verifyReceiptIncidentJournal(entries,evidence,policy,policyPin,trustedFloor){
+function verifyReceiptIncidentJournalInternal(entries,evidence,policy,policyPin,trustedFloor){
  if(!Array.isArray(entries)||!Array.isArray(evidence)||
     entries.length!==evidence.length||entries.length>64||
     !position(trustedFloor))return fail('INVALID_RECEIPT_INCIDENT_INPUT');
@@ -157,3 +158,7 @@ export function verifyReceiptIncidentJournal(entries,evidence,policy,policyPin,t
    head:previous}),cases:Object.freeze(output)})});
 }
 export const INITIAL_RECEIPT_INCIDENT_POSITION=genesis;
+
+export function verifyReceiptIncidentJournal(entries,evidence,policy,policyPin,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptIncidentJournalInternal(entries,evidence,policy,policyPin,trustedFloor));
+}

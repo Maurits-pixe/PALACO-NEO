@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEscalationCheckpointHistory} from './cas-escalation-checkpoints.mjs';
 
 /** NEO-051: complete evidence handoff and signed archive receipts. Verify-only. */
@@ -75,7 +76,7 @@ export function escalationEvidenceReceiptPayload(bundle,recipientId){
 /** Receipt is a signed assertion of a named digest, not proof of physical
  * custody. Original evidence must reverify independently of the signatures.
  */
-export function verifyEscalationEvidenceTransfer(
+function verifyEscalationEvidenceTransferInternal(
  bundle,receipts,trusts,expectedRecipientIds,pinnedTransferDigest=null
 ){
  if(!validBundle(bundle)||!Array.isArray(receipts)||!Array.isArray(trusts)||
@@ -155,4 +156,8 @@ export function verifyEscalationEvidenceTransfer(
    recipientIds:Object.freeze([...seen].sort()),
    manifestDigest:bundle.manifest.contentDigest
   })});
+}
+
+export function verifyEscalationEvidenceTransfer(bundle,receipts,trusts,expectedRecipientIds,pinnedTransferDigest=null){
+ return withHistoricalScanBudget(()=>verifyEscalationEvidenceTransferInternal(bundle,receipts,trusts,expectedRecipientIds,pinnedTransferDigest));
 }

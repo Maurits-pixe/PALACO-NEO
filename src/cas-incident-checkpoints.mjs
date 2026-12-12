@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyReceiptIncidentJournal} from './cas-receipt-incident-journal.mjs';
 
 /** NEO-055. Read-only signed checkpoints of full NEO-054 incident histories. */
@@ -54,7 +55,7 @@ export function incidentCheckpointHash(body,attestations){
 /** Validates every original incident and the complete prior incident prefix.
  * Externally trusted floors and public-key roots must be authenticated.
  */
-export function verifyIncidentCheckpointHistory(records,trustedCheckpointFloor){
+function verifyIncidentCheckpointHistoryInternal(records,trustedCheckpointFloor){
  if(!Array.isArray(records)||records.length>64||!position(trustedCheckpointFloor))
   return deny('INVALID_INCIDENT_CHECKPOINT_INPUT');
  if(records.length<trustedCheckpointFloor.count)
@@ -171,7 +172,7 @@ export function verifyIncidentCheckpointHistory(records,trustedCheckpointFloor){
 /** Contradictory Ed25519 claims from one trusted key, one exact checkpoint.
  * This proves signed inconsistency, not the true external incident history.
  */
-export function inspectIncidentCheckpointConflict(left,right,trust,predecessor){
+function inspectIncidentCheckpointConflictInternal(left,right,trust,predecessor){
  if(!exact(left,['body','attestation'])||!exact(right,['body','attestation'])||
     !bodyValid(left.body)||!bodyValid(right.body)||
     !exact(trust,trustKeys)||!position(predecessor))
@@ -207,3 +208,11 @@ export function inspectIncidentCheckpointConflict(left,right,trust,predecessor){
     trust.custodianId,fp(k),states])}));
 }
 export const INITIAL_INCIDENT_CHECKPOINT_POSITION=initial;
+
+export function verifyIncidentCheckpointHistory(records,trustedCheckpointFloor){
+ return withHistoricalScanBudget(()=>verifyIncidentCheckpointHistoryInternal(records,trustedCheckpointFloor));
+}
+
+export function inspectIncidentCheckpointConflict(left,right,trust,predecessor){
+ return withHistoricalScanBudget(()=>inspectIncidentCheckpointConflictInternal(left,right,trust,predecessor));
+}

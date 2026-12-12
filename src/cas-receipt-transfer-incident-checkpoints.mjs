@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyReceiptTransferConflictJournal} from './cas-receipt-transfer-conflicts.mjs';
 
 /** NEO-065 — signed checkpoint history of NEO-064 OWNER/SECURITY incident escalations. */
@@ -49,7 +50,7 @@ export function receiptTransferIncidentCheckpointHash(body,attestations){
   [...attestations].sort((a,b)=>a.custodianId<b.custodianId?-1:1)
    .map(a=>[a.custodianId,a.signature])]);
 }
-export function verifyReceiptTransferIncidentCheckpointHistory(records,trustedFloor){
+function verifyReceiptTransferIncidentCheckpointHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!pos(trustedFloor))
   return deny('INVALID_RECEIPT_INCIDENT_CHECKPOINT_INPUT');
  if(records.length<trustedFloor.count)return deny('RECEIPT_INCIDENT_CHECKPOINT_ROLLBACK');
@@ -150,7 +151,7 @@ export function verifyReceiptTransferIncidentCheckpointHistory(records,trustedFl
   Object.freeze({position:Object.freeze({count:records.length,head}),
    checkpoints:Object.freeze(history)}));
 }
-export function inspectReceiptTransferIncidentCheckpointConflict(left,right,trust,predecessor){
+function inspectReceiptTransferIncidentCheckpointConflictInternal(left,right,trust,predecessor){
  if(!exact(left,['body','attestation'])||!exact(right,['body','attestation'])||
     !validBody(left.body)||!validBody(right.body)||
     !exact(trust,trustKeys)||!pos(predecessor))
@@ -186,3 +187,11 @@ export function inspectReceiptTransferIncidentCheckpointConflict(left,right,trus
     trust.custodianId,fp(k),positions])}));
 }
 export const INITIAL_RECEIPT_TRANSFER_INCIDENT_CHECKPOINT_POSITION=genesis;
+
+export function verifyReceiptTransferIncidentCheckpointHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptTransferIncidentCheckpointHistoryInternal(records,trustedFloor));
+}
+
+export function inspectReceiptTransferIncidentCheckpointConflict(left,right,trust,predecessor){
+ return withHistoricalScanBudget(()=>inspectReceiptTransferIncidentCheckpointConflictInternal(left,right,trust,predecessor));
+}

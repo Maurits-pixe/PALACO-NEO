@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyIncidentReceiptConflictJournal} from './cas-incident-receipt-conflicts.mjs';
 
 /** NEO-060 — independent signed checkpoints of fully verified NEO-059 incidents. */
@@ -49,7 +50,7 @@ export function receiptIncidentCheckpointHash(body,attestations){
   [...attestations].sort((a,b)=>a.custodianId<b.custodianId?-1:1)
    .map(a=>[a.custodianId,a.signature])]);
 }
-export function verifyReceiptIncidentCheckpointHistory(records,trustedFloor){
+function verifyReceiptIncidentCheckpointHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!pos(trustedFloor))
   return deny('INVALID_RECEIPT_INCIDENT_CHECKPOINT_INPUT');
  if(records.length<trustedFloor.count)return deny('RECEIPT_INCIDENT_CHECKPOINT_ROLLBACK');
@@ -150,7 +151,7 @@ export function verifyReceiptIncidentCheckpointHistory(records,trustedFloor){
   Object.freeze({position:Object.freeze({count:records.length,head}),
    checkpoints:Object.freeze(history)}));
 }
-export function inspectReceiptIncidentCheckpointConflict(left,right,trust,predecessor){
+function inspectReceiptIncidentCheckpointConflictInternal(left,right,trust,predecessor){
  if(!exact(left,['body','attestation'])||!exact(right,['body','attestation'])||
     !validBody(left.body)||!validBody(right.body)||
     !exact(trust,trustKeys)||!pos(predecessor))
@@ -186,3 +187,11 @@ export function inspectReceiptIncidentCheckpointConflict(left,right,trust,predec
     trust.custodianId,fp(k),positions])}));
 }
 export const INITIAL_RECEIPT_INCIDENT_CHECKPOINT_POSITION=genesis;
+
+export function verifyReceiptIncidentCheckpointHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptIncidentCheckpointHistoryInternal(records,trustedFloor));
+}
+
+export function inspectReceiptIncidentCheckpointConflict(left,right,trust,predecessor){
+ return withHistoricalScanBudget(()=>inspectReceiptIncidentCheckpointConflictInternal(left,right,trust,predecessor));
+}

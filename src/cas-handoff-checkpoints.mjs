@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEmergencyResponsibilityHandoffs} from './cas-responsibility-handoff.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -61,7 +62,7 @@ export function handoffCheckpointHash(body,witnesses){
  * bytes. External pins, witness keys and full evidence MUST be independently
  * authenticated by the caller. No physical transfer of access occurs.
  */
-export function verifyHandoffCheckpointHistory(records,trustedFloor){
+function verifyHandoffCheckpointHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!pos(trustedFloor))
   return deny('INVALID_CHECKPOINT_HISTORY_INPUT');
  if(records.length<trustedFloor.count)return deny('CHECKPOINT_ROLLBACK');
@@ -165,7 +166,7 @@ export function verifyHandoffCheckpointHistory(records,trustedFloor){
  * witness key at an identical checkpoint scope are cryptographic statements,
  * not proof that either account or remote storage was actually activated.
  */
-export function inspectHandoffWitnessConflict(a,b,trust,trustedPredecessor){
+function inspectHandoffWitnessConflictInternal(a,b,trust,trustedPredecessor){
  if(!pos(trustedPredecessor)||!exact(a,['body','witness'])||
     !exact(b,['body','witness'])||!validBody(a.body)||!validBody(b.body)||
     !exact(trust,trustFields))return deny('INVALID_CONFLICT_INPUT');
@@ -205,3 +206,11 @@ export function inspectHandoffWitnessConflict(a,b,trust,trustedPredecessor){
     x.namespace,x.checkpointId,x.sequence,x.previousHash,x.policyDigest,states])}));
 }
 export const INITIAL_HANDOFF_CHECKPOINT_POSITION=INITIAL;
+
+export function verifyHandoffCheckpointHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyHandoffCheckpointHistoryInternal(records,trustedFloor));
+}
+
+export function inspectHandoffWitnessConflict(a,b,trust,trustedPredecessor){
+ return withHistoricalScanBudget(()=>inspectHandoffWitnessConflictInternal(a,b,trust,trustedPredecessor));
+}

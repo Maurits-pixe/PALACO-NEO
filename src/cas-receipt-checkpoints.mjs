@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEscalationReceiptSuccession,INITIAL_RECEIPT_SUCCESSION_POSITION}
  from './cas-escalation-receipt-succession.mjs';
 
@@ -56,7 +57,7 @@ export function receiptCheckpointHash(body,attestations){
  * enforces historical witness key continuity and the earlier receipt prefix.
  * Callers must independently authenticate witness trust roots and floors.
  */
-export function verifyReceiptCheckpointHistory(records,trustedFloor){
+function verifyReceiptCheckpointHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!position(trustedFloor))
   return fail('INVALID_RECEIPT_CHECKPOINT_INPUT');
  if(records.length<trustedFloor.count)return fail('RECEIPT_CHECKPOINT_ROLLBACK');
@@ -156,7 +157,7 @@ export function verifyReceiptCheckpointHistory(records,trustedFloor){
    checkpoints:Object.freeze(out)}));
 }
 /** Cryptographic equivocation only; does not select a canonical branch. */
-export function inspectReceiptCheckpointEquivocation(left,right,trust,predecessor){
+function inspectReceiptCheckpointEquivocationInternal(left,right,trust,predecessor){
  if(!exact(left,['body','attestation'])||!exact(right,['body','attestation'])||
     !validBody(left.body)||!validBody(right.body)||!exact(trust,trustFields)||
     !position(predecessor))return fail('INVALID_RECEIPT_EQUIVOCATION_INPUT');
@@ -192,3 +193,11 @@ export function inspectReceiptCheckpointEquivocation(left,right,trust,predecesso
     fingerprint(k),positions])}));
 }
 export const INITIAL_RECEIPT_CHECKPOINT_POSITION=GENESIS;
+
+export function verifyReceiptCheckpointHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptCheckpointHistoryInternal(records,trustedFloor));
+}
+
+export function inspectReceiptCheckpointEquivocation(left,right,trust,predecessor){
+ return withHistoricalScanBudget(()=>inspectReceiptCheckpointEquivocationInternal(left,right,trust,predecessor));
+}
