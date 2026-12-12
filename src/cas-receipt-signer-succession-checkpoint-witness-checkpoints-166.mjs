@@ -1,5 +1,6 @@
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister165}
  from './cas-receipt-signer-succession-checkpoint-witness-register-165.mjs';
 
@@ -89,7 +90,7 @@ export function verifyHistoricalWitnessKeySeparation166(witnessRoster,context,re
 /** External trusted witness pin, register/checkpoint floors MUST come from
  * separate authenticated monotonic custody. Never activates signing keys.
  */
-export function verifyCheckpointWitnessSuccessionCheckpoints166(
+function verifyCheckpointWitnessSuccessionCheckpoints166Internal(
  register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor){
  if(!Array.isArray(checkpoints)||checkpoints.length>64||
     !Array.isArray(witnessRoster)||!pos(checkpointFloor)||
@@ -166,4 +167,8 @@ export function verifyCheckpointWitnessSuccessionCheckpoints166(
   reason:'SIGNED_HISTORY_ONLY_NO_WITNESS_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:checkpoints.length,head:previousHash}),
    registerPosition:position,checkpoints:Object.freeze(verified)})});
+}
+
+export function verifyCheckpointWitnessSuccessionCheckpoints166(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor){
+ return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccessionCheckpoints166Internal(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor));
 }

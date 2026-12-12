@@ -1,6 +1,6 @@
-import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister209}
  from './cas-receipt-signer-succession-checkpoint-witness-register-209.mjs';
 
@@ -104,7 +104,7 @@ function verifyEnvelope(entry,witnesses){
  return Object.freeze({ok:true,phase:'SIGNED_ENVELOPE_ONLY_HOLD',
   reason:'SIGNATURES_AND_HASH_VERIFIED_NO_AUTHORITY',authorized:false,candidate:null});
 }
-export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
+function verifyCheckpointWitnessEnvelope210Internal(entry,roster,pin){
  if(!exact(entry,['body','attestations','hash'])||!validBody(entry.body)||
     !hex(entry.hash)||!Array.isArray(entry.attestations)||
     !exact(pin,['namespace','witnessDigest'])||!hex(pin.witnessDigest)||
@@ -194,4 +194,8 @@ function verifyCheckpointWitnessSuccessionCheckpoints210Internal(
 
 export function verifyCheckpointWitnessSuccessionCheckpoints210(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor){
  return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccessionCheckpoints210Internal(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor));
+}
+
+export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
+ return withHistoricalScanBudget(()=>verifyCheckpointWitnessEnvelope210Internal(entry,roster,pin));
 }

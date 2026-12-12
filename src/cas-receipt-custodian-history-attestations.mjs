@@ -1,5 +1,6 @@
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCustodianTransitionHistory} from './cas-receipt-custodian-transition-history.mjs';
 
 /** NEO-072: independent signature checkpoints for a fully replayed NEO-071 history.
@@ -56,7 +57,7 @@ export function custodianHistoryAttestationHash(body,attestations){
 /** `signerTrust` is a separately authenticated fixed set of Ed25519 public keys.
  * `checkpointFloor` is independently monotonically maintained, not self-derived.
  */
-export function verifyCustodianHistoryAttestations(history,historyTrust,checkpoints,
+function verifyCustodianHistoryAttestationsInternal(history,historyTrust,checkpoints,
  signerTrust,checkpointFloor){
  if(!Array.isArray(history)||!plain(historyTrust)||!Array.isArray(checkpoints)||
     checkpoints.length>64||!Array.isArray(signerTrust)||signerTrust.length<2||
@@ -129,4 +130,8 @@ export function verifyCustodianHistoryAttestations(history,historyTrust,checkpoi
 
 export function verifyHistoricalWitnessKeySeparation072(roster,context,register){
  return scanHistoricalWitnessKeys(72,roster,context,register);
+}
+
+export function verifyCustodianHistoryAttestations(history,historyTrust,checkpoints,signerTrust,checkpointFloor){
+ return withHistoricalScanBudget(()=>verifyCustodianHistoryAttestationsInternal(history,historyTrust,checkpoints,signerTrust,checkpointFloor));
 }

@@ -1,5 +1,6 @@
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifySignerConflictCustodyLedger} from './cas-receipt-signer-conflict-custody-ledger.mjs';
 
 /** NEO-078: read-only, independently signed checkpoints over NEO-077
@@ -84,7 +85,7 @@ export function conflictCustodyCheckpointSignerDigest(namespace,roster){
 /** `trust` and `checkpointFloor` MUST be pinned outside mutable archives.
  * All upstream NEO-077/076/074/... signatures are rechecked before accepting.
  */
-export function verifyConflictCustodyCheckpoints(ledger,context,ledgerFloor,
+function verifyConflictCustodyCheckpointsInternal(ledger,context,ledgerFloor,
  checkpoints,signerTrust,trust,checkpointFloor){
  if(!Array.isArray(checkpoints)||checkpoints.length>64||
     !Array.isArray(signerTrust)||!pos(checkpointFloor)||
@@ -162,4 +163,8 @@ export function verifyConflictCustodyCheckpoints(ledger,context,ledgerFloor,
 
 export function verifyHistoricalWitnessKeySeparation078(roster,context,register){
  return scanHistoricalWitnessKeys(78,roster,context,register);
+}
+
+export function verifyConflictCustodyCheckpoints(ledger,context,ledgerFloor,checkpoints,signerTrust,trust,checkpointFloor){
+ return withHistoricalScanBudget(()=>verifyConflictCustodyCheckpointsInternal(ledger,context,ledgerFloor,checkpoints,signerTrust,trust,checkpointFloor));
 }

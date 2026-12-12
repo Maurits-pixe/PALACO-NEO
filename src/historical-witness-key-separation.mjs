@@ -1,4 +1,4 @@
-import {createHash,createPublicKey} from 'node:crypto';
+import {createHash,createPublicKey,verify as nativeVerify} from 'node:crypto';
 
 // NEO-214: shared bounded scanner, independent of all checkpoint verifiers.
 // This is a key-separation diagnostic, not authentication of the evidence.
@@ -8,13 +8,13 @@ const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
-const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024});
+const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192});
 let activeScope=null;
 const charge=(kind,amount)=>{
  if(!activeScope)return null;
  if(activeScope.exhausted)return activeScope.exhausted;
  if(amount>TOTAL_LIMITS[kind]-activeScope[kind]){
-  activeScope.exhausted='NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
+  activeScope.exhausted=kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
   return activeScope.exhausted;
  }
  activeScope[kind]+=amount;
@@ -22,7 +22,7 @@ const charge=(kind,amount)=>{
 };
 export function withHistoricalScanBudget(work){
  if(activeScope)return work();
- const scope={scans:0,fields:0,parses:0,bytes:0,exhausted:null};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null};
  activeScope=scope;
  try{
   const result=work();
@@ -109,4 +109,11 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
  }catch{return fail(reason('INVALID_UPSTREAM_CONTEXT'));}
  return Object.freeze({ok:true,phase:'HISTORICAL_KEY_SEPARATION_ONLY_HOLD',
   reason:'SUPPLIED_KEY_FIELDS_DISTINCT_NO_AUTHORITY',authorized:false,candidate:null});
+}
+
+// Count attempts, not successes. No native verification after exhaustion.
+// This wrapper is for synchronous verification calls only.
+export function verifyBudgetedHistoricalSignature(algorithm,data,key,signature){
+ if(charge('signatures',1))return false;
+ return nativeVerify(algorithm,data,key,signature);
 }

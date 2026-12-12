@@ -1,5 +1,6 @@
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointSignerSuccessionRegister}
  from './cas-receipt-conflict-checkpoint-signer-succession-register.mjs';
 
@@ -88,7 +89,7 @@ export function successionCheckpointWitnessDigest082(namespace,roster){
 /** `context`, `registerFloor`, `witnessPin` and `checkpointFloor` MUST
  * originate from independently authenticated sources, never these entries.
  */
-export function verifySuccessionRegisterCheckpoints082(register,context,registerFloor,
+function verifySuccessionRegisterCheckpoints082Internal(register,context,registerFloor,
  checkpoints,witnessRoster,witnessPin,checkpointFloor){
  if(!Array.isArray(checkpoints)||checkpoints.length>64||
     !Array.isArray(witnessRoster)||!pos(checkpointFloor)||
@@ -168,4 +169,8 @@ export function verifySuccessionRegisterCheckpoints082(register,context,register
 
 export function verifyHistoricalWitnessKeySeparation082(roster,context,register){
  return scanHistoricalWitnessKeys(82,roster,context,register);
+}
+
+export function verifySuccessionRegisterCheckpoints082(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor){
+ return withHistoricalScanBudget(()=>verifySuccessionRegisterCheckpoints082Internal(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor));
 }
