@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {checkpointWitnessSuccessionWitnessDigest210,
  verifyCheckpointWitnessSuccessionCheckpoints210}
@@ -26,7 +27,7 @@ function fingerprint(pem){
 /** The witness root and all external floors must be independently authenticated
  * and maintained outside the supplied checkpoint and register histories.
  */
-export function verifyHistoricalCheckpointWitnessSuccessionWitnesses211(
+function verifyHistoricalCheckpointWitnessSuccessionWitnesses211Internal(
  register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,
  checkpointFloor){
  if(!Array.isArray(checkpoints)||checkpoints.length<1||checkpoints.length>64||
@@ -105,4 +106,8 @@ export function verifyHistoricalCheckpointWitnessSuccessionWitnesses211(
   candidate:Object.freeze({witnessDigest:externalWitnessPin.witnessDigest,
    checkpointPosition:upstream.candidate.position,
    registerPosition:upstream.candidate.registerPosition})});
+}
+
+export function verifyHistoricalCheckpointWitnessSuccessionWitnesses211(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor){
+ return withHistoricalScanBudget(()=>verifyHistoricalCheckpointWitnessSuccessionWitnesses211Internal(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor));
 }
