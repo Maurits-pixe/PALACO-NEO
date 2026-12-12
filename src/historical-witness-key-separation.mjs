@@ -70,6 +70,22 @@ function fingerprint(pem){
   return createHash('sha256').update(k.export({type:'spki',format:'der'})).digest('hex');
  }catch{return null;}
 }
+// NEO-229: own-data records and arrays only. Internal-slot containers
+// cannot be made transparent merely by replacing their prototype.
+function supportedNode(node,allowArray=true){
+ if(node===null||typeof node!=='object'||types.isProxy(node))return false;
+ const proto=Object.getPrototypeOf(node);
+ if(Array.isArray(node))return allowArray&&proto===Array.prototype;
+ if(proto!==Object.prototype&&proto!==null)return false;
+ return !(
+  types.isMap(node)||types.isSet(node)||types.isWeakMap(node)||types.isWeakSet(node)||
+  types.isDate(node)||types.isRegExp(node)||types.isPromise(node)||types.isNativeError(node)||
+  types.isAnyArrayBuffer(node)||types.isArrayBufferView(node)||types.isBoxedPrimitive(node)||
+  types.isArgumentsObject(node)||types.isModuleNamespaceObject(node)||types.isExternal(node)||
+  types.isKeyObject(node)||types.isCryptoKey(node)||types.isGeneratorObject(node)||
+  types.isMapIterator(node)||types.isSetIterator(node)
+ );
+}
 export function scanHistoricalWitnessKeys(version,witnessRoster,context,register){
  if(!Number.isSafeInteger(version)||(version!==72&&version!==78&&(version<82||version>210||(version-82)%4!==0)))return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
  const scanLimit=charge('scans',1);
@@ -104,12 +120,17 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
   return {fp};
  }
  try{
-  if(types.isProxy(witnessRoster)||!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
+  // Accepted base prototypes must not supply inherited key identities.
+  if(Object.getPrototypeOf(Array.prototype)!==Object.prototype||
+     Object.getOwnPropertyDescriptor(Object.prototype,'publicKeyPem')||
+     Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
+   return fail(reason('INVALID_UPSTREAM_CONTEXT'));
+  if(!supportedNode(witnessRoster)||!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
    return fail(reason(rosterError));
   for(let i=0;i<witnessRoster.length;i++){
    const row=Object.getOwnPropertyDescriptor(witnessRoster,String(i));
    const d=row&&Object.hasOwn(row,'value')&&row.value!==null&&
-    typeof row.value==='object'&&!types.isProxy(row.value)&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
+    supportedNode(row.value,false)&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
    if(!d||!Object.hasOwn(d,'value'))return fail(reason(rosterError));
    const parsed=readKey(d.value,reason(rosterError));
    if(parsed.error)return fail(parsed.error);
@@ -120,6 +141,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
    const node=pending.pop();
    if(typeof node==='function'||types.isProxy(node))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
    if(node===null||typeof node!=='object'||seen.has(node))continue;
+   if(!supportedNode(node))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
    seen.add(node);
    const fields=Reflect.ownKeys(node);
    if(fields.length>MAX_FIELDS-visited)
