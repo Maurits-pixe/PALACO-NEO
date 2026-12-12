@@ -13,8 +13,8 @@ function fingerprint(pem){
  }catch{return null;}
 }
 export function scanHistoricalWitnessKeys(version,witnessRoster,context,register){
- if(![202,206,210].includes(version))return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
- const reason=suffix=>'NEO_'+version+'_'+suffix;
+ if(!Number.isSafeInteger(version)||version<98||version>210||(version-98)%4!==0)return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
+ const reason=suffix=>'NEO_'+String(version).padStart(3,'0')+'_'+suffix;
  const witnessFps=new Set(),seen=new WeakSet(),checkedKeys=new Map();
  const pending=[context,register];
  let visited=0;

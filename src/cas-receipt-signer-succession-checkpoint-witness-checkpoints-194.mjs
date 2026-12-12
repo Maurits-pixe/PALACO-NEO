@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister193}
  from './cas-receipt-signer-succession-checkpoint-witness-register-193.mjs';
@@ -81,6 +82,10 @@ export function checkpointWitnessSuccessionWitnessDigest194(namespace,roster){
  rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  return sha(['PALACO-NEO-194-INDEPENDENT-WITNESS-ROOT-v1',namespace,rows]);
 }
+export function verifyHistoricalWitnessKeySeparation194(witnessRoster,context,register){
+ return scanHistoricalWitnessKeys(194,witnessRoster,context,register);
+}
+
 /** External trusted witness pin, register/checkpoint floors MUST come from
  * separate authenticated monotonic custody. Never activates signing keys.
  */
@@ -105,38 +110,13 @@ export function verifyCheckpointWitnessSuccessionCheckpoints194(
  catch{return fail('NEO_194_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
   return fail('NEO_194_EXTERNAL_WITNESS_PIN_MISMATCH');
- const witnesses=new Map(),witnessFps=new Set();
+ const witnesses=new Map();
  for(const t of witnessRoster){
   const k=key(t.publicKeyPem);
-  witnesses.set(t.custodianId,k);witnessFps.add(fingerprint(k));
+  witnesses.set(t.custodianId,k);
  }
- // Never allow independent checkpoint witnesses to reuse historical reviewer,
- // witness, signer or candidate keys in the fully verified upstream chain.
- const excluded=[];
- // Traverse all authenticated upstream evidence paths, not a hardcoded depth.
- // The NEO-097 context adds a further registration layer above NEO-093.
- const seenNodes=new WeakSet();
- function collect(node,depth){
-  if(depth>32||node===null||typeof node!=='object'||seenNodes.has(node))return;
-  seenNodes.add(node);
-  if(Array.isArray(node)){
-   for(const value of node)collect(value,depth+1);
-   return;
-  }
-  if(Object.prototype.hasOwnProperty.call(node,'publicKeyPem'))
-   excluded.push(node.publicKeyPem);
-  for(const [name,value] of Object.entries(node)){
-   if(name!=='publicKeyPem')collect(value,depth+1);
-  }
- }
- try{collect(context,0);collect(register,0);}
- catch{return fail('NEO_194_INVALID_UPSTREAM_CONTEXT');}
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_194_INVALID_UPSTREAM_KEY');
-  if(witnessFps.has(fingerprint(k)))
-   return fail('NEO_194_NONINDEPENDENT_WITNESS_KEY');
- }
+ const separation=verifyHistoricalWitnessKeySeparation194(witnessRoster,context,register);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
