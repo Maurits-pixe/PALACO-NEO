@@ -10,7 +10,7 @@ const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
-const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192});
+const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024});
 // NEO-227: retain a closed scope marker in descendant async contexts.
 // An escaped continuation cannot silently obtain a fresh crypto budget.
 const scopeStorage=new AsyncLocalStorage();
@@ -22,7 +22,7 @@ const charge=(kind,amount)=>{
  if(activeScope.closed)return CLOSED_SCOPE;
  if(activeScope.exhausted)return activeScope.exhausted;
  if(amount>TOTAL_LIMITS[kind]-activeScope[kind]){
-  activeScope.exhausted=kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
+  activeScope.exhausted=kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':kind==='preflightFields'?'NEO_230_TOTAL_PREFLIGHT_FIELDS_LIMIT':kind==='preflightBytes'?'NEO_230_TOTAL_PREFLIGHT_BYTES_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
   return activeScope.exhausted;
  }
  activeScope[kind]+=amount;
@@ -56,7 +56,7 @@ function executeSync(scope,work,onExhaustion){
 export function withHistoricalScanBudget(work,onExhaustion=fail){
  const activeScope=scopeStorage.getStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null,closed:false};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,exhausted:null,closed:false};
  return scopeStorage.run(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
   finally{scope.closed=true;}
@@ -170,4 +170,60 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
 export function verifyBudgetedHistoricalSignature(algorithm,data,key,signature){
  if(charge('signatures',1))return false;
  return nativeVerify(algorithm,data,key,signature);
+}
+
+// NEO-230: snapshot the selected public verification arguments before any
+// schema reads or upstream calls. No authority is inferred from this copy.
+export function snapshotEvidence230(inputs){
+ const invalid='NEO_230_INVALID_EVIDENCE_GRAPH';
+ const limit=charge('preflightFields',0);
+ if(limit)return fail(limit);
+ const copies=new WeakMap(),active=new WeakSet();
+ let fields=0,bytes=0,error=invalid;
+ const reject=reason=>{error=reason;throw new Error(reason);};
+ function countBytes(value){
+  const n=Buffer.byteLength(value,'utf8');
+  if(n>16*1024*1024-bytes)reject('NEO_230_PREFLIGHT_BYTES_LIMIT');
+  const exhausted=charge('preflightBytes',n);
+  if(exhausted)reject(exhausted);
+  bytes+=n;
+ }
+ function copy(value,depth){
+  if(depth>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
+  if(typeof value==='string'){countBytes(value);return value;}
+  if(value===null||typeof value==='undefined'||typeof value==='boolean'||typeof value==='number')return value;
+  if(!supportedNode(value))reject(invalid);
+  if(active.has(value))reject('NEO_230_CYCLIC_EVIDENCE');
+  if(copies.has(value))return copies.get(value);
+  const array=Array.isArray(value);
+  if(array&&value.length>100000)reject('NEO_230_PREFLIGHT_ARRAY_LIMIT');
+  const keys=Reflect.ownKeys(value);
+  if(keys.length>100000-fields)reject('NEO_230_PREFLIGHT_FIELDS_LIMIT');
+  const exhausted=charge('preflightFields',keys.length);
+  if(exhausted)reject(exhausted);
+  fields+=keys.length;
+  const target=array?new Array(value.length):Object.create(Object.getPrototypeOf(value));
+  copies.set(value,target);active.add(value);
+  for(const name of keys){
+   if(typeof name!=='string')reject(invalid);
+   const d=Object.getOwnPropertyDescriptor(value,name);
+   if(!d||!Object.hasOwn(d,'value'))reject(invalid);
+   countBytes(name);
+   if(array&&name==='length')continue;
+   Object.defineProperty(target,name,{value:copy(d.value,depth+1),
+    enumerable:d.enumerable,configurable:true,writable:true});
+  }
+  active.delete(value);
+  return Object.freeze(target);
+ }
+ try{
+  if(!supportedNode(inputs)||!Array.isArray(inputs))return fail(invalid);
+  if(Object.getPrototypeOf(Array.prototype)!==Object.prototype||
+     Object.getOwnPropertyDescriptor(Object.prototype,'publicKeyPem')||
+     Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
+   return fail(invalid);
+  const values=copy(inputs,0);
+  return Object.freeze({ok:true,phase:'EVIDENCE_SNAPSHOT_ONLY_HOLD',
+   reason:'OWN_DATA_SNAPSHOT_NO_AUTHORITY',authorized:false,candidate:null,values});
+ }catch{return fail(error);}
 }
