@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {witnessSuccessionCheckpointSignerDigest086}
  from './cas-receipt-signer-succession-witness-checkpoints.mjs';
 import {verifyHistoricalWitnessSuccessionCheckpointSigners087}
@@ -61,7 +62,7 @@ export function checkpointSignerSuccessionPayload088(body,role,signerId){
  * required. External signer pin, history and floors must be independently
  * authenticated and are never changed by this read-only verifier.
  */
-export function verifyCheckpointSignerSuccession088(register,context,registerFloor,
+function verifyCheckpointSignerSuccession088Internal(register,context,registerFloor,
  checkpoints,signerSnapshots,externalSignerPin,checkpointFloor,
  proposal,newRoster,attestations,reviewers){
  if(!validBody(proposal)||!exact(externalSignerPin,['namespace','signerDigest'])||
@@ -135,4 +136,8 @@ export function verifyCheckpointSignerSuccession088(register,context,registerFlo
   candidate:Object.freeze({transitionId:proposal.transitionId,
    checkpointPosition:c.checkpointPosition,registerPosition:c.registerPosition,
    previousSignerDigest:oldRoster.digest,proposedSignerDigest:nextRoster.digest})});
+}
+
+export function verifyCheckpointSignerSuccession088(register,context,registerFloor,checkpoints,signerSnapshots,externalSignerPin,checkpointFloor,proposal,newRoster,attestations,reviewers){
+ return withHistoricalScanBudget(()=>verifyCheckpointSignerSuccession088Internal(register,context,registerFloor,checkpoints,signerSnapshots,externalSignerPin,checkpointFloor,proposal,newRoster,attestations,reviewers));
 }

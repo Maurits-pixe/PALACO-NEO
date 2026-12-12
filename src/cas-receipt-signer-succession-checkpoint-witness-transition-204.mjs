@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {checkpointWitnessSuccessionWitnessDigest202}
  from './cas-receipt-signer-succession-checkpoint-witness-checkpoints-202.mjs';
 import {verifyHistoricalCheckpointWitnessSuccessionWitnesses203}
@@ -58,7 +59,7 @@ export function checkpointWitnessSuccessionPayload204(body,role,signerId){
 /** Historical roots and floors must be independently authenticated, never
  * self-issued or changed by this read-only verification function.
  */
-export function verifyCheckpointWitnessSuccession204(register,context,registerFloor,
+function verifyCheckpointWitnessSuccession204Internal(register,context,registerFloor,
  checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,
  proposal,newRoster,attestations,reviewers,trustedReviewers){
  if(!validBody(proposal)||!exact(externalWitnessPin,['namespace','witnessDigest'])||
@@ -149,4 +150,8 @@ export function verifyCheckpointWitnessSuccession204(register,context,registerFl
   candidate:Object.freeze({transitionId:proposal.transitionId,
    checkpointPosition:c.checkpointPosition,registerPosition:c.registerPosition,
    previousWitnessDigest:oldRoster.digest,proposedWitnessDigest:nextRoster.digest})});
+}
+
+export function verifyCheckpointWitnessSuccession204(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers,trustedReviewers){
+ return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccession204Internal(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers,trustedReviewers));
 }

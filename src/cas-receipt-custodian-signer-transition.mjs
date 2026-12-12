@@ -1,4 +1,5 @@
-import {createPublicKey, createHash, verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createPublicKey, createHash} from 'node:crypto';
 import {custodianHistoricalSignerRosterDigest, verifyCustodianHistoricalSignerContinuity}
  from './cas-receipt-custodian-signer-continuity.mjs';
 
@@ -60,7 +61,7 @@ function roster(namespace,rows){
 /** The new-roster digest is only a PROPOSAL. trusted old pin and checkpoint
  * floor must come from an independently authenticated custody provider.
  */
-export function verifySignerTransition074(history,historyTrust,checkpoints,
+function verifySignerTransition074Internal(history,historyTrust,checkpoints,
  signerSnapshots,trustedRosterPin,checkpointFloor,proposal,newRoster,
  attestations,reviewers){
  if(!exact(proposal,bodyKeys)||!validBody(proposal)||
@@ -130,4 +131,8 @@ export function verifySignerTransition074(history,historyTrust,checkpoints,
    transitionId:proposal.transitionId,checkpointFloor:proposal.checkpointFloor,
    previousRosterDigest:oldRoster.digest,proposedRosterDigest:nextRoster.digest
   })});
+}
+
+export function verifySignerTransition074(history,historyTrust,checkpoints,signerSnapshots,trustedRosterPin,checkpointFloor,proposal,newRoster,attestations,reviewers){
+ return withHistoricalScanBudget(()=>verifySignerTransition074Internal(history,historyTrust,checkpoints,signerSnapshots,trustedRosterPin,checkpointFloor,proposal,newRoster,attestations,reviewers));
 }

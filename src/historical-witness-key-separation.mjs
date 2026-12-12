@@ -21,7 +21,7 @@ const charge=(kind,amount)=>{
  return null;
 };
 export function withHistoricalScanBudget(work){
- if(activeScope)return work();
+ if(activeScope)return activeScope.exhausted?fail(activeScope.exhausted):work();
  const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null};
  activeScope=scope;
  try{

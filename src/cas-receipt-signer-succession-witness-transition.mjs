@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {successionCheckpointWitnessDigest082} from './cas-receipt-signer-succession-register-checkpoints.mjs';
 import {verifyHistoricalSuccessionCheckpointWitnesses083}
  from './cas-receipt-signer-succession-checkpoint-witness-continuity.mjs';
@@ -56,7 +57,7 @@ export function witnessSuccessionPayload084(body,role,signerId){
 /** The external trusted roots and floors MUST be obtained from independent,
  * authenticated, monotonic custody; no input proof can establish its own pins.
  */
-export function verifyWitnessSuccession084(register,context,registerFloor,
+function verifyWitnessSuccession084Internal(register,context,registerFloor,
  checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,
  proposal,newRoster,attestations,reviewers){
  if(!validBody(proposal)||!exact(externalWitnessPin,['namespace','witnessDigest'])||
@@ -126,4 +127,8 @@ export function verifyWitnessSuccession084(register,context,registerFloor,
   candidate:Object.freeze({transitionId:proposal.transitionId,
    checkpointPosition:c.checkpointPosition,registerPosition:c.registerPosition,
    previousWitnessDigest:oldRoster.digest,proposedWitnessDigest:nextRoster.digest})});
+}
+
+export function verifyWitnessSuccession084(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers){
+ return withHistoricalScanBudget(()=>verifyWitnessSuccession084Internal(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers));
 }
