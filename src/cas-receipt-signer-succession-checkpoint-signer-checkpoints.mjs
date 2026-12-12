@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {verifyCheckpointSignerSuccessionProposalRegister089}
  from './cas-receipt-signer-succession-checkpoint-signer-register.mjs';
@@ -105,36 +106,15 @@ export function verifyCheckpointSignerSuccessionCheckpoints090(
  catch{return fail('NEO_090_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
   return fail('NEO_090_EXTERNAL_WITNESS_PIN_MISMATCH');
- const witnesses=new Map(),witnessFps=new Set();
+ const witnesses=new Map();
  for(const t of witnessRoster){
   const k=key(t.publicKeyPem);
-  witnesses.set(t.custodianId,k);witnessFps.add(fingerprint(k));
+  witnesses.set(t.custodianId,k);
  }
  // Never allow a checkpoint witness to reuse known historical signers,
  // proposed successors, reviewers, or upstream witness keys.
- const excluded=[];
- try{
-  for(const snapshot of context.signerSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const snapshot of context.upstream.witnessSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const snapshot of context.upstream.upstream.signerSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const t of context.upstream.upstream.upstream.historyTrust.reviewerTrust)
-   excluded.push(t.publicKeyPem);
-  for(const row of register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
-  for(const row of context.register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
-  for(const row of context.upstream.register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
- }catch{return fail('NEO_090_INVALID_UPSTREAM_CONTEXT');}
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_090_INVALID_UPSTREAM_KEY');
-  if(witnessFps.has(fingerprint(k)))
-   return fail('NEO_090_NONINDEPENDENT_WITNESS_KEY');
- }
+ const separation=verifyHistoricalWitnessKeySeparation090(witnessRoster,context,register);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
@@ -184,4 +164,8 @@ export function verifyCheckpointSignerSuccessionCheckpoints090(
   reason:'SIGNED_HISTORY_ONLY_NO_SIGNER_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:checkpoints.length,head:previousHash}),
    registerPosition:position,checkpoints:Object.freeze(verified)})});
+}
+
+export function verifyHistoricalWitnessKeySeparation090(roster,context,register){
+ return scanHistoricalWitnessKeys(90,roster,context,register);
 }

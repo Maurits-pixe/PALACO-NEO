@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {verifyWitnessSuccessionRegister085}
  from './cas-receipt-signer-succession-witness-register.mjs';
@@ -108,33 +109,15 @@ export function verifyWitnessSuccessionRegisterCheckpoints086(register,context,
  catch{return fail('NEO_086_INVALID_SIGNER_ROSTER');}
  if(rosterDigest!==signerPin.signerDigest)
   return fail('NEO_086_EXTERNAL_SIGNER_PIN_MISMATCH');
- const signers=new Map(),signerFps=new Set();
+ const signers=new Map();
  for(const t of signerRoster){
   const k=key(t.publicKeyPem);
-  signers.set(t.custodianId,k);signerFps.add(fingerprint(k));
+  signers.set(t.custodianId,k);
  }
  // Prohibit reuse of all prior witness, new-proposal and reviewer keys.
  // Independently issued checkpoint signatures cannot be self-certified.
- const excluded=[];
- for(const snapshot of context.witnessSnapshots)
-  for(const t of snapshot)excluded.push(t.publicKeyPem);
- for(const t of context.upstream.upstream.historyTrust.reviewerTrust)
-  excluded.push(t.publicKeyPem);
- for(const row of register){
-  for(const t of [...row.newRoster,...row.reviewers])
-   excluded.push(t.publicKeyPem);
- }
- for(const t of context.upstream.signerSnapshots.flat())
-  excluded.push(t.publicKeyPem);
- for(const row of context.register)
-  for(const t of [...row.newRoster,...row.reviewers])
-   excluded.push(t.publicKeyPem);
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_086_INVALID_UPSTREAM_KEY');
-  if(signerFps.has(fingerprint(k)))
-   return fail('NEO_086_NONINDEPENDENT_SIGNER_KEY');
- }
+ const separation=verifyHistoricalWitnessKeySeparation086(signerRoster,context,register);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
@@ -183,4 +166,8 @@ export function verifyWitnessSuccessionRegisterCheckpoints086(register,context,
   reason:'SIGNED_PROPOSAL_HISTORY_NO_WITNESS_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:checkpoints.length,head:previousHash}),
    registerPosition:position,checkpoints:Object.freeze(verified)})});
+}
+
+export function verifyHistoricalWitnessKeySeparation086(roster,context,register){
+ return scanHistoricalWitnessKeys(86,roster,context,register);
 }

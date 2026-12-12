@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister093}
  from './cas-receipt-signer-succession-checkpoint-witness-register.mjs';
@@ -105,40 +106,15 @@ export function verifyCheckpointWitnessSuccessionCheckpoints094(
  catch{return fail('NEO_094_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
   return fail('NEO_094_EXTERNAL_WITNESS_PIN_MISMATCH');
- const witnesses=new Map(),witnessFps=new Set();
+ const witnesses=new Map();
  for(const t of witnessRoster){
   const k=key(t.publicKeyPem);
-  witnesses.set(t.custodianId,k);witnessFps.add(fingerprint(k));
+  witnesses.set(t.custodianId,k);
  }
  // Never allow independent checkpoint witnesses to reuse historical reviewer,
  // witness, signer or candidate keys in the fully verified upstream chain.
- const excluded=[];
- try{
-  for(const snapshot of context.witnessSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const snapshot of context.upstream.signerSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const snapshot of context.upstream.upstream.witnessSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const snapshot of context.upstream.upstream.upstream.signerSnapshots)
-   for(const t of snapshot)excluded.push(t.publicKeyPem);
-  for(const t of context.upstream.upstream.upstream.upstream.historyTrust.reviewerTrust)
-   excluded.push(t.publicKeyPem);
-  for(const row of register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
-  for(const row of context.register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
-  for(const row of context.upstream.register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
-  for(const row of context.upstream.upstream.register)
-   for(const t of [...row.newRoster,...row.reviewers])excluded.push(t.publicKeyPem);
- }catch{return fail('NEO_094_INVALID_UPSTREAM_CONTEXT');}
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_094_INVALID_UPSTREAM_KEY');
-  if(witnessFps.has(fingerprint(k)))
-   return fail('NEO_094_NONINDEPENDENT_WITNESS_KEY');
- }
+ const separation=verifyHistoricalWitnessKeySeparation094(witnessRoster,context,register);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
@@ -188,4 +164,8 @@ export function verifyCheckpointWitnessSuccessionCheckpoints094(
   reason:'SIGNED_HISTORY_ONLY_NO_WITNESS_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:checkpoints.length,head:previousHash}),
    registerPosition:position,checkpoints:Object.freeze(verified)})});
+}
+
+export function verifyHistoricalWitnessKeySeparation094(roster,context,register){
+ return scanHistoricalWitnessKeys(94,roster,context,register);
 }

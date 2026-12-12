@@ -13,21 +13,23 @@ function fingerprint(pem){
  }catch{return null;}
 }
 export function scanHistoricalWitnessKeys(version,witnessRoster,context,register){
- if(!Number.isSafeInteger(version)||version<98||version>210||(version-98)%4!==0)return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
+ if(!Number.isSafeInteger(version)||version<82||version>210||(version-82)%4!==0)return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
  const reason=suffix=>'NEO_'+String(version).padStart(3,'0')+'_'+suffix;
+ const rosterError=version===86?'INVALID_SIGNER_ROSTER':'INVALID_WITNESS_ROSTER';
+ const reuseError=version===86?'NONINDEPENDENT_SIGNER_KEY':'NONINDEPENDENT_WITNESS_KEY';
  const witnessFps=new Set(),seen=new WeakSet(),checkedKeys=new Map();
  const pending=[context,register];
  let visited=0;
  try{
   if(!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
-   return fail(reason('INVALID_WITNESS_ROSTER'));
+   return fail(reason(rosterError));
   for(let i=0;i<witnessRoster.length;i++){
    const row=Object.getOwnPropertyDescriptor(witnessRoster,String(i));
    const d=row&&Object.hasOwn(row,'value')&&row.value!==null&&
     typeof row.value==='object'&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
-   if(!d||!Object.hasOwn(d,'value'))return fail(reason('INVALID_WITNESS_ROSTER'));
+   if(!d||!Object.hasOwn(d,'value'))return fail(reason(rosterError));
    const fp=fingerprint(d.value);
-   if(!fp||witnessFps.has(fp))return fail(reason('INVALID_WITNESS_ROSTER'));
+   if(!fp||witnessFps.has(fp))return fail(reason(rosterError));
    witnessFps.add(fp);
   }
   while(pending.length){
@@ -50,7 +52,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
       if(!fp)return fail(reason('INVALID_UPSTREAM_KEY'));
       checkedKeys.set(value,fp);
      }
-     if(witnessFps.has(fp))return fail(reason('NONINDEPENDENT_WITNESS_KEY'));
+     if(witnessFps.has(fp))return fail(reason(reuseError));
     }else if(value!==null&&typeof value==='object')pending.push(value);
    }
   }
