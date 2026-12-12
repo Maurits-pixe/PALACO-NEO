@@ -1,3 +1,4 @@
+import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister209}
  from './cas-receipt-signer-succession-checkpoint-witness-register-209.mjs';
@@ -116,49 +117,8 @@ export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
  return verifyEnvelope(entry,witnesses);
 }
 
-/** NEO-213: scan all supplied historical key fields without silent depth truncation.
- * This diagnostic does not establish historical authenticity or authorize anything.
- * Bound work explicitly and deny rather than omit evidence when exhausted. */
 export function verifyHistoricalWitnessKeySeparation210(witnessRoster,context,register){
- const witnessFps=new Set();
- if(!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
-  return fail('NEO_210_INVALID_WITNESS_ROSTER');
- for(const t of witnessRoster){
-  const k=key(t?.publicKeyPem);
-  if(!k)return fail('NEO_210_INVALID_WITNESS_ROSTER');
-  const fp=fingerprint(k);
-  if(witnessFps.has(fp))return fail('NEO_210_INVALID_WITNESS_ROSTER');
-  witnessFps.add(fp);
- }
- const seen=new WeakSet(),checkedKeys=new Map(),pending=[context,register];
- const maxFields=100000;
- let visited=0;
- try{
-  while(pending.length){
-   const node=pending.pop();
-   if(node===null||typeof node!=='object'||seen.has(node))continue;
-   seen.add(node);
-   const fields=Reflect.ownKeys(node);
-   if(fields.length>maxFields-visited)return fail('NEO_213_HISTORY_SCAN_LIMIT');
-   visited+=fields.length;
-   for(const name of fields){
-    const d=Object.getOwnPropertyDescriptor(node,name);
-    if(!d||!Object.hasOwn(d,'value'))return fail('NEO_210_INVALID_UPSTREAM_CONTEXT');
-    const value=d.value;
-    if(name==='publicKeyPem'){
-     if(typeof value!=='string'||value.length>8192)return fail('NEO_210_INVALID_UPSTREAM_KEY');
-     let fp=checkedKeys.get(value);
-     if(!fp){
-      const k=key(value);if(!k)return fail('NEO_210_INVALID_UPSTREAM_KEY');
-      fp=fingerprint(k);checkedKeys.set(value,fp);
-     }
-     if(witnessFps.has(fp))return fail('NEO_210_NONINDEPENDENT_WITNESS_KEY');
-    }else if(value!==null&&typeof value==='object')pending.push(value);
-   }
-  }
- }catch{return fail('NEO_210_INVALID_UPSTREAM_CONTEXT');}
- return Object.freeze({ok:true,phase:'HISTORICAL_KEY_SEPARATION_ONLY_HOLD',
-  reason:'SUPPLIED_KEY_FIELDS_DISTINCT_NO_AUTHORITY',authorized:false,candidate:null});
+ return scanHistoricalWitnessKeys(210,witnessRoster,context,register);
 }
 
 /** External trusted witness pin, register/checkpoint floors MUST come from
