@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash} from 'node:crypto';
 import {verifyCASProofLedger,proposeCASProofAppend,INITIAL_CAS_PROOF_POSITION} from './cas-proof-ledger.mjs';
 
@@ -37,7 +38,7 @@ export function custodianKeySnapshotDigest(snapshot) {
  * AND the independently authenticated proof chain count/head floor.
  * Each archive item contains exactly {plan,receipt}; no mutable trust payload.
  */
-export function verifyCASProofArchive(entries,archive,trustedFloor,keySnapshot,keyPin) {
+function verifyCASProofArchiveInternal(entries,archive,trustedFloor,keySnapshot,keyPin) {
  if(!Array.isArray(entries)||!Array.isArray(archive)||archive.length!==entries.length||
     archive.length>10000||!position(trustedFloor)||
     !exact(keyPin,['version','digest'])||
@@ -73,4 +74,8 @@ export function verifyCASProofArchive(entries,archive,trustedFloor,keySnapshot,k
   return invalid('FINAL_PROOF_MISMATCH');
  return Object.freeze({ok:true,reason:'REVERIFIED_SIGNED_RECEIPTS_NOT_INDEPENDENTLY_AUTHENTICATED',
    authorized:false,position:structural.position});
+}
+
+export function verifyCASProofArchive(entries,archive,trustedFloor,keySnapshot,keyPin){
+ return withHistoricalScanBudget(()=>verifyCASProofArchiveInternal(entries,archive,trustedFloor,keySnapshot,keyPin),invalid);
 }

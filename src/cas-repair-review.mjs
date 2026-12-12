@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {assessReplicaArchive} from './cas-replica-recovery.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -88,7 +89,7 @@ export function recoveryReviewPayload(body,reviewerId,role){
  * (all bytes present, unique fresh observation IDs, same replica roster/keys).
  * This emits evidence ONLY: the operator is never instructed to mutate storage.
  */
-export function verifyRecoveryEvidence(manifest,inventoryPin,lineagePosition,
+function verifyRecoveryEvidenceInternal(manifest,inventoryPin,lineagePosition,
  pre,post,policy,policyPin,approval,expectedNamespace){
  if(!id(expectedNamespace)||!hex(inventoryPin)||!position(lineagePosition)||
     !exact(pre,['replicas','trusts','expectedReplicaIds'])||
@@ -163,4 +164,8 @@ export function verifyRecoveryEvidence(manifest,inventoryPin,lineagePosition,
   Object.freeze({recoveryId:b.recoveryId,proposalDigest:proposalHash,
    inventoryDigest:inventoryPin,verifiedReplicas:Object.freeze(
     [...after.candidate.healthyReplicas]),authorized:false}));
+}
+
+export function verifyRecoveryEvidence(manifest,inventoryPin,lineagePosition,pre,post,policy,policyPin,approval,expectedNamespace){
+ return withHistoricalScanBudget(()=>verifyRecoveryEvidenceInternal(manifest,inventoryPin,lineagePosition,pre,post,policy,policyPin,approval,expectedNamespace),deny);
 }

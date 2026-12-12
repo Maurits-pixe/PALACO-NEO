@@ -1,4 +1,5 @@
-import {createPublicKey, verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createPublicKey} from 'node:crypto';
 import {verifyCheckpoint} from './audit.mjs';
 
 /**
@@ -21,7 +22,7 @@ export function checkpointPayload(anchor, namespace) {
   return Buffer.from(JSON.stringify(['PALACO-NEO-CHECKPOINT-v1',namespace,anchor.count,anchor.head]),'utf8');
 }
 
-export function verifyAttestedCheckpoint(records, envelope, trustedPublicKeyPem, options) {
+function verifyAttestedCheckpointInternal(records, envelope, trustedPublicKeyPem, options) {
   if (!exact(envelope,['namespace','anchor','signature']) ||
       !exact(options,['namespace','minimumCount']) ||
       envelope.namespace !== options.namespace ||
@@ -50,4 +51,8 @@ export function verifyAttestedCheckpoint(records, envelope, trustedPublicKeyPem,
   if (!verifyCheckpoint(records,envelope.anchor).ok) return denial('CHAIN_MISMATCH');
   return Object.freeze({ok:true,reason:'ATTESTATION_VERIFIED_NOT_AUTHORIZED',
     authorized:false,anchor:Object.freeze({...envelope.anchor})});
+}
+
+export function verifyAttestedCheckpoint(records,envelope,trustedPublicKeyPem,options){
+ return withHistoricalScanBudget(()=>verifyAttestedCheckpointInternal(records,envelope,trustedPublicKeyPem,options),denial);
 }

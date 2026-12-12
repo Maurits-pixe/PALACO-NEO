@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {inspectRepairCheckpointFork} from './cas-repair-history.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -68,7 +69,7 @@ function publicKey(pem){
  }catch{return null;}
 }
 /** Each entry must carry the complete original conflicting histories. */
-export function verifyRepairConflictJournal(entries,evidence,policy,policyPin,trustedFloor){
+function verifyRepairConflictJournalInternal(entries,evidence,policy,policyPin,trustedFloor){
  if(!Array.isArray(entries)||!Array.isArray(evidence)||
     entries.length!==evidence.length||entries.length>128||!pos(trustedFloor)||
     !exact(policyPin,['version','digest'])||
@@ -139,3 +140,7 @@ export function verifyRepairConflictJournal(entries,evidence,policy,policyPin,tr
     Object.freeze({caseId,forkDigest,status:'ESCALATED_HOLD'})) )})});
 }
 export const INITIAL_REPAIR_CONFLICT_POSITION=genesis;
+
+export function verifyRepairConflictJournal(entries,evidence,policy,policyPin,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyRepairConflictJournalInternal(entries,evidence,policy,policyPin,trustedFloor),fail);
+}

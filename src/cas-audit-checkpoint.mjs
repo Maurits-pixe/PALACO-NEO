@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyRepairConflictJournal,INITIAL_REPAIR_CONFLICT_POSITION}
  from './cas-repair-conflict-journal.mjs';
 
@@ -97,7 +98,7 @@ export function auditCheckpointHash(seal){
  * A fully supplied NEO-040 log is reverified from original fork evidence.
  * No assertion may move below the independently pinned previous floor.
  */
-export function verifyAuditCheckpoint(entries,evidence,policy,policyPin,
+function verifyAuditCheckpointInternal(entries,evidence,policy,policyPin,
  trustedFloor,seal,trusts,expectedCustodianIds){
  if(!pos(trustedFloor)||!exact(seal,sealKeys)||!boundBody(seal.body)||
     !Array.isArray(seal.attestations)||
@@ -136,7 +137,7 @@ export function verifyAuditCheckpoint(entries,evidence,policy,policyPin,
  * state that DOES NOT match a valid independently verified journal. Both
  * original signatures and their common trusted floor must still verify.
  */
-export function inspectAuditCustodianEquivocation(a,b,trust,trustedFloor){
+function inspectAuditCustodianEquivocationInternal(a,b,trust,trustedFloor){
  if(!pos(trustedFloor)||!plain(a)||!plain(b)||
     !boundBody(a.body)||!boundBody(b.body)||!plain(trust)||
     a.body.anchoredFloor.count!==trustedFloor.count||
@@ -167,3 +168,11 @@ export function inspectAuditCustodianEquivocation(a,b,trust,trustedFloor){
   'CONFLICTING_SIGNED_CUSTODIAN_ASSERTIONS',candidate);
 }
 export const INITIAL_AUDIT_CHECKPOINT_POSITION=INITIAL_REPAIR_CONFLICT_POSITION;
+
+export function verifyAuditCheckpoint(entries,evidence,policy,policyPin,trustedFloor,seal,trusts,expectedCustodianIds){
+ return withHistoricalScanBudget(()=>verifyAuditCheckpointInternal(entries,evidence,policy,policyPin,trustedFloor,seal,trusts,expectedCustodianIds),deny);
+}
+
+export function inspectAuditCustodianEquivocation(a,b,trust,trustedFloor){
+ return withHistoricalScanBudget(()=>inspectAuditCustodianEquivocationInternal(a,b,trust,trustedFloor),deny);
+}

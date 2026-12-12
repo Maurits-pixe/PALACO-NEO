@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash} from 'node:crypto';
 import {verifyAnchorCASReceipt,anchorCASPayload} from './anchor-cas.mjs';
 
@@ -56,7 +57,7 @@ export function verifyCASProofLedger(entries,trustedFloor=undefined) {
 /** Requires externally authentic, fresh trust for a specific signed CAS receipt.
  * A verified receipt is the custodian's assertion, not independently proven execution.
  */
-export function proposeCASProofAppend(entries,trustedHead,plan,receipt,trust) {
+function proposeCASProofAppendInternal(entries,trustedHead,plan,receipt,trust) {
  if(!position(trustedHead))return fail('INVALID_TRUSTED_HEAD');
  const state=verifyCASProofLedger(entries,trustedHead);
  if(!state.ok||state.position.count!==trustedHead.count||
@@ -94,3 +95,7 @@ export function compareCASProofObservations(first,second,trustedFloor) {
  return status('STABLE','MATCHING_STRUCTURAL_OBSERVATIONS_NO_AUTHORITY');
 }
 export const INITIAL_CAS_PROOF_POSITION=Object.freeze({count:0,head:genesis});
+
+export function proposeCASProofAppend(entries,trustedHead,plan,receipt,trust){
+ return withHistoricalScanBudget(()=>proposeCASProofAppendInternal(entries,trustedHead,plan,receipt,trust),fail);
+}

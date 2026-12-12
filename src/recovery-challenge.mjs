@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash} from 'node:crypto';
 import {verifyRecoveryAttestation} from './recovery-attestation.mjs';
 
@@ -27,7 +28,7 @@ export function recoveryChallengeDigest(reg) {
  return createHash('sha256').update(JSON.stringify([
    'PALACO-NEO-CHALLENGE-REGISTER-v1',reg.namespace,entries])).digest('hex');
 }
-export function proposeChallengeConsumption(reg,expectedDigest,envelope,trust) {
+function proposeChallengeConsumptionInternal(reg,expectedDigest,envelope,trust) {
  let current;
  try { current=recoveryChallengeDigest(reg); }
  catch {return reject('INVALID_REGISTER');}
@@ -50,4 +51,8 @@ export function proposeChallengeConsumption(reg,expectedDigest,envelope,trust) {
    challenges:Object.freeze(challenges)});
  return Object.freeze({ok:true,reason:'CONSUMPTION_PROPOSAL_ONLY',
    authorized:false,candidate:Object.freeze({registry:candidate,digest:recoveryChallengeDigest(candidate)})});
+}
+
+export function proposeChallengeConsumption(reg,expectedDigest,envelope,trust){
+ return withHistoricalScanBudget(()=>proposeChallengeConsumptionInternal(reg,expectedDigest,envelope,trust),reject);
 }

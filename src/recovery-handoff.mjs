@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {proposeChallengeConsumption, recoveryChallengeDigest} from './recovery-challenge.mjs';
 import {proposeRecoveryAnchor} from './recovery-anchor.mjs';
 
@@ -18,7 +19,7 @@ const state=(phase,reason)=>Object.freeze({phase,reason,authorized:false});
 /** Compute and bind a single signed challenge consumption to an anchor CAS.
  * Both BEFORE inputs must be supplied from external authenticated custody.
  */
-export function prepareRecoveryHandoff(registry,beforeAnchor,envelope,signerTrust) {
+function prepareRecoveryHandoffInternal(registry,beforeAnchor,envelope,signerTrust) {
  if(!anchor(beforeAnchor)||!plain(envelope)||!hex(envelope.challenge)||
     !plain(registry)||registry.namespace!==beforeAnchor.namespace)
   return deny('INVALID_INPUT');
@@ -66,4 +67,8 @@ export function classifyRecoveryHandoff(plan,observedRegistry,externalAnchor) {
  if(localAfter&&remoteBefore)return state('PENDING_ANCHOR_CAS','LOCAL_ADVANCED_EXTERNAL_BEFORE');
  if(localAfter&&remoteAfter)return state('COMMITTED','BOTH_AT_PROPOSED');
  return state('HOLD','EXTERNAL_ADVANCED_LOCAL_BEHIND');
+}
+
+export function prepareRecoveryHandoff(registry,beforeAnchor,envelope,signerTrust){
+ return withHistoricalScanBudget(()=>prepareRecoveryHandoffInternal(registry,beforeAnchor,envelope,signerTrust),deny);
 }

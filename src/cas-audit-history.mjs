@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCustodianRotation} from './cas-custodian-rotation.mjs';
 import {verifyAuditCheckpoint,auditCheckpointHash,INITIAL_AUDIT_CHECKPOINT_POSITION}
@@ -35,7 +36,7 @@ export function auditHistoryEntryHash(sequence,previousHash,seal){
  * This verifier does not retain an external floor; that must be supplied from
  * separately authenticated, monotonic storage on every invocation.
  */
-export function verifyAuditCheckpointSuccession(history,trustedHistoryFloor,rotations=[]){
+function verifyAuditCheckpointSuccessionInternal(history,trustedHistoryFloor,rotations=[]){
  if(!Array.isArray(history)||history.length>64||!pos(trustedHistoryFloor)||
     !Array.isArray(rotations)||rotations.length>64)
   return fail('INVALID_AUDIT_HISTORY_INPUT');
@@ -126,7 +127,7 @@ export function verifyAuditCheckpointSuccession(history,trustedHistoryFloor,rota
    journalPosition:previousJournal,checkpoints:Object.freeze(snapshots)}));
 }
 /** A prefix extension is not a fork; divergent valid histories are evidence-only. */
-export function inspectAuditHistoryFork(left,right,trustedHistoryFloor){
+function inspectAuditHistoryForkInternal(left,right,trustedHistoryFloor){
  const a=verifyAuditCheckpointSuccession(left,trustedHistoryFloor);
  const b=verifyAuditCheckpointSuccession(right,trustedHistoryFloor);
  if(!a.ok||!b.ok)return fail('UNVERIFIED_AUDIT_BRANCH');
@@ -143,3 +144,11 @@ export function inspectAuditHistoryFork(left,right,trustedHistoryFloor){
    checkpointIds:Object.freeze([first.checkpointId,second.checkpointId].sort(compare))}));
 }
 export const INITIAL_AUDIT_HISTORY_POSITION=Object.freeze({count:0,head:'0'.repeat(64)});
+
+export function verifyAuditCheckpointSuccession(history,trustedHistoryFloor,rotations=[]){
+ return withHistoricalScanBudget(()=>verifyAuditCheckpointSuccessionInternal(history,trustedHistoryFloor,rotations),fail);
+}
+
+export function inspectAuditHistoryFork(left,right,trustedHistoryFloor){
+ return withHistoricalScanBudget(()=>inspectAuditHistoryForkInternal(left,right,trustedHistoryFloor),fail);
+}

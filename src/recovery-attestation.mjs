@@ -1,4 +1,5 @@
-import {createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createPublicKey} from 'node:crypto';
 import {compareRecoveryEvidence} from './recovery-evidence.mjs';
 
 /**
@@ -33,7 +34,7 @@ export function recoveryAttestationPayload(namespace,challenge,signerId,receipt)
  * A challenge must be freshly issued and consumed through independently
  * authenticated custody, otherwise an old signed statement can be replayed.
  */
-export function verifyRecoveryAttestation(envelope,trust) {
+function verifyRecoveryAttestationInternal(envelope,trust) {
   if(!exact(envelope,['namespace','challenge','signerId','receipt','signature']) ||
      !exact(trust,['namespace','expectedChallenge','signerId','status','publicKeyPem','trustedBefore']) ||
      !ident(trust.namespace) || !ident(trust.signerId) ||
@@ -64,4 +65,8 @@ export function verifyRecoveryAttestation(envelope,trust) {
   } catch {return deny('SIGNATURE_OR_KEY_FAILURE');}
   return Object.freeze({ok:true,reason:'SIGNED_RECOVERY_EVIDENCE_ONLY',
     authorized:false,receipt:Object.freeze({...envelope.receipt})});
+}
+
+export function verifyRecoveryAttestation(envelope,trust){
+ return withHistoricalScanBudget(()=>verifyRecoveryAttestationInternal(envelope,trust),deny);
 }

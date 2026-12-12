@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {classifyRecoveryHandoff} from './recovery-handoff.mjs';
 
 /**
@@ -63,7 +64,7 @@ export function prepareAnchorCAS(plan,observedRegistry,externalAnchor,operationI
  * Externally signed CAS receipt verifier. An APPLIED receipt only establishes
  * the signer attested an outcome. It does not prove atomic storage or release.
  */
-export function verifyAnchorCASReceipt(plan,receipt,trust) {
+function verifyAnchorCASReceiptInternal(plan,receipt,trust) {
  if(!exact(receipt,['cas','custodianId','signature'])||
     !exact(trust,['namespace','custodianId','publicKeyPem','status','expectedOperationId','trustedBefore'])||
     !id(trust.namespace)||!id(trust.custodianId)||!id(trust.expectedOperationId)||
@@ -107,4 +108,8 @@ export function anchorCASSigningPayload(cas,custodianId) {
  if(!id(custodianId))throw new TypeError('INVALID_CUSTODIAN');
  return Buffer.from(JSON.stringify(['PALACO-NEO-CUSTODIAN-ATTEST-v1',
   custodianId,anchorCASPayload(cas).toString('base64')]),'utf8');
+}
+
+export function verifyAnchorCASReceipt(plan,receipt,trust){
+ return withHistoricalScanBudget(()=>verifyAnchorCASReceiptInternal(plan,receipt,trust),deny);
 }
