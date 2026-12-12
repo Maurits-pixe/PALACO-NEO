@@ -81,6 +81,41 @@ export function checkpointWitnessSuccessionWitnessDigest210(namespace,roster){
  rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  return sha(['PALACO-NEO-210-INDEPENDENT-WITNESS-ROOT-v1',namespace,rows]);
 }
+/** NEO-212: independently testable signed-envelope check, shared with the
+ * full verifier. Successful envelope verification is not register acceptance. */
+function verifyEnvelope(entry,witnesses){
+ const b=entry.body;
+ if(entry.attestations.length!==witnesses.size)
+  return fail('NEO_210_WITNESS_QUORUM_MISSING');
+ const seen=new Set();
+ for(const a of entry.attestations){
+  if(!exact(a,endorsementFields)||!ident(a.custodianId)||
+   !sig(a.signature)||seen.has(a.custodianId)||!witnesses.has(a.custodianId))
+  return fail('NEO_210_DUPLICATE_OR_UNKNOWN_WITNESS');
+  if(!verifySignature(null,checkpointWitnessSuccessionPayload210(b,a.custodianId),
+   witnesses.get(a.custodianId),Buffer.from(a.signature,'base64')))
+  return fail('NEO_210_FORGED_WITNESS_SIGNATURE');
+  seen.add(a.custodianId);
+ }
+ if(checkpointWitnessSuccessionHash210(b,entry.attestations)!==entry.hash)
+  return fail('NEO_210_CHECKPOINT_HASH_MISMATCH');
+ return Object.freeze({ok:true,phase:'SIGNED_ENVELOPE_ONLY_HOLD',
+  reason:'SIGNATURES_AND_HASH_VERIFIED_NO_AUTHORITY',authorized:false,candidate:null});
+}
+export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
+ if(!exact(entry,['body','attestations','hash'])||!validBody(entry.body)||
+    !hex(entry.hash)||!Array.isArray(entry.attestations)||
+    !exact(pin,['namespace','witnessDigest'])||!hex(pin.witnessDigest)||
+    entry.body.namespace!==pin.namespace)
+  return fail('NEO_210_INVALID_CHECKPOINT');
+ let digest;
+ try{digest=checkpointWitnessSuccessionWitnessDigest210(pin.namespace,roster);}
+ catch{return fail('NEO_210_INVALID_WITNESS_ROSTER');}
+ if(digest!==pin.witnessDigest)return fail('NEO_210_EXTERNAL_WITNESS_PIN_MISMATCH');
+ const witnesses=new Map(roster.map(t=>[t.custodianId,key(t.publicKeyPem)]));
+ return verifyEnvelope(entry,witnesses);
+}
+
 /** External trusted witness pin, register/checkpoint floors MUST come from
  * separate authenticated monotonic custody. Never activates signing keys.
  */
@@ -157,20 +192,8 @@ export function verifyCheckpointWitnessSuccessionCheckpoints210(
      b.registerHistoryDigest!==checkpointWitnessSuccessionPrefixDigest210(
       prior.candidate.verified.slice(0,b.registerPosition.count)))
    return fail('NEO_210_REGISTER_COMMITMENT_MISMATCH');
-  if(entry.attestations.length!==witnesses.size)
-   return fail('NEO_210_WITNESS_QUORUM_MISSING');
-  const seen=new Set();
-  for(const a of entry.attestations){
-   if(!exact(a,endorsementFields)||!ident(a.custodianId)||
-      !sig(a.signature)||seen.has(a.custodianId)||!witnesses.has(a.custodianId))
-    return fail('NEO_210_DUPLICATE_OR_UNKNOWN_WITNESS');
-   if(!verifySignature(null,checkpointWitnessSuccessionPayload210(b,a.custodianId),
-      witnesses.get(a.custodianId),Buffer.from(a.signature,'base64')))
-    return fail('NEO_210_FORGED_WITNESS_SIGNATURE');
-   seen.add(a.custodianId);
-  }
-  if(checkpointWitnessSuccessionHash210(b,entry.attestations)!==entry.hash)
-   return fail('NEO_210_CHECKPOINT_HASH_MISMATCH');
+  const envelope=verifyEnvelope(entry,witnesses);
+  if(!envelope.ok)return envelope;
   previousHash=entry.hash;lastCount=b.registerPosition.count;
   ids.add(b.checkpointId);
   verified.push(Object.freeze({checkpointId:b.checkpointId,
