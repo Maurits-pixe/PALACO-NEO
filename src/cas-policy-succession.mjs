@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
 /**
@@ -81,7 +82,7 @@ function policyTransitionAllowed(oldPolicy,nextPolicy) {
  return true;
 }
 /** Replay a chain from a separately authenticated initial policy + head. */
-export function verifyPolicySuccessionChain(events,initialPolicy,initialPin,trustedFloor) {
+function verifyPolicySuccessionChainInternal(events,initialPolicy,initialPin,trustedFloor) {
  if(!Array.isArray(events)||events.length>256||!floor(trustedFloor)||
     !exact(initialPin,['version','digest'])||!positive(initialPin.version)||
     !hex(initialPin.digest))return reject('INVALID_INPUT');
@@ -151,3 +152,7 @@ export function policySuccessionEntryHash(body,reviews) {
  return entryHash(body,reviews);
 }
 export const INITIAL_POLICY_SUCCESSION_POSITION=Object.freeze({count:0,head:GENESIS});
+
+export function verifyPolicySuccessionChain(events,initialPolicy,initialPin,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyPolicySuccessionChainInternal(events,initialPolicy,initialPin,trustedFloor),reject);
+}

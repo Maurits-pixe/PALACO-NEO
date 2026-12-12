@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEmergencyQuarantineJournal} from './cas-emergency-quarantine.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -70,7 +71,7 @@ export function responsibilityHandoffEntryHash(body,reviews,successorAcceptance)
  * signed handoff for each quarantine. A successor's acknowledgment is a
  * responsibility claim, NEVER a credential or authorization to access.
  */
-export function verifyEmergencyResponsibilityHandoffs(
+function verifyEmergencyResponsibilityHandoffsInternal(
  history,rotations,historyFloor,lifecyclePin,quarantines,
  policy,policyPin,trustedQuarantineFloor,handoffs,trustedHandoffFloor
 ){
@@ -157,3 +158,7 @@ export function verifyEmergencyResponsibilityHandoffs(
    handoffs:Object.freeze(accepted)})});
 }
 export const INITIAL_RESPONSIBILITY_HANDOFF_POSITION=genesis;
+
+export function verifyEmergencyResponsibilityHandoffs(history,rotations,historyFloor,lifecyclePin,quarantines,policy,policyPin,trustedQuarantineFloor,handoffs,trustedHandoffFloor){
+ return withHistoricalScanBudget(()=>verifyEmergencyResponsibilityHandoffsInternal(history,rotations,historyFloor,lifecyclePin,quarantines,policy,policyPin,trustedQuarantineFloor,handoffs,trustedHandoffFloor),deny);
+}

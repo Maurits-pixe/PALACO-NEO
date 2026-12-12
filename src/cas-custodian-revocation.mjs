@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCustodianKeyLifecycle} from './cas-custodian-lifecycle.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -61,7 +62,7 @@ export function custodianRevocationEntryHash(body,reviews){
  * NEO-044 history; no active key can be revoked here without a prior rotation.
  * The same separately pinned policy is used for all entries in this journal.
  */
-export function verifyCustodianRevocationJournal(history,rotations,historyFloor,
+function verifyCustodianRevocationJournalInternal(history,rotations,historyFloor,
  lifecyclePin,entries,policy,policyPin,trustedRevocationFloor){
  if(!Array.isArray(entries)||entries.length>64||!position(trustedRevocationFloor)||
     !Array.isArray(history)||!Array.isArray(rotations))
@@ -140,3 +141,7 @@ export function verifyCustodianRevocationJournal(history,rotations,historyFloor,
    revoked:Object.freeze(records)})});
 }
 export const INITIAL_CUSTODIAN_REVOCATION_POSITION=genesis;
+
+export function verifyCustodianRevocationJournal(history,rotations,historyFloor,lifecyclePin,entries,policy,policyPin,trustedRevocationFloor){
+ return withHistoricalScanBudget(()=>verifyCustodianRevocationJournalInternal(history,rotations,historyFloor,lifecyclePin,entries,policy,policyPin,trustedRevocationFloor),deny);
+}

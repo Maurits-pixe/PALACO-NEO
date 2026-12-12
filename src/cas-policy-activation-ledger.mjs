@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyPolicyActivationReceipt,policyActivationPayload} from './cas-policy-activation.mjs';
 
 /**
@@ -30,7 +31,7 @@ function entryHash(e) {
  * Each trust object MUST be obtained from independent authenticated custody,
  * never reconstructed from data in a receipt.
  */
-export function verifyPolicyActivationLedger(entries,externalTrust,initialPolicy,trustedFloor) {
+function verifyPolicyActivationLedgerInternal(entries,externalTrust,initialPolicy,trustedFloor) {
  if(!Array.isArray(entries)||!Array.isArray(externalTrust)||
    entries.length!==externalTrust.length||entries.length>256||
    !pin(initialPolicy)||!position(trustedFloor))return failure('INVALID_LEDGER_INPUT');
@@ -85,7 +86,7 @@ export function policyCheckpointPayload(checkpoint,witnessId) {
  * A verified signature establishes the witness assertion, not physical
  * independence or storage durability.
  */
-export function verifyPolicyActivationCheckpoint(entries,externalTrust,initialPolicy,
+function verifyPolicyActivationCheckpointInternal(entries,externalTrust,initialPolicy,
  trustedFloor,seal,witnessTrust) {
  if(!exact(seal,sealKeys)||
     !exact(witnessTrust,['namespace','witnessId','publicKeyPem','status','trustedCheckpointFloor'])||
@@ -139,3 +140,11 @@ export function reconcileActivationCheckpoint(observedPolicy,checkpoint) {
   :check('HOLD','EXTERNAL_POLICY_DIFFERS_FROM_CHECKPOINT');
 }
 export const INITIAL_POLICY_ACTIVATION_POSITION=Object.freeze({count:0,head:GENESIS});
+
+export function verifyPolicyActivationLedger(entries,externalTrust,initialPolicy,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyPolicyActivationLedgerInternal(entries,externalTrust,initialPolicy,trustedFloor),failure);
+}
+
+export function verifyPolicyActivationCheckpoint(entries,externalTrust,initialPolicy,trustedFloor,seal,witnessTrust){
+ return withHistoricalScanBudget(()=>verifyPolicyActivationCheckpointInternal(entries,externalTrust,initialPolicy,trustedFloor,seal,witnessTrust),failure);
+}

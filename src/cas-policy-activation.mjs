@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 import {verifyPolicySuccessionChain} from './cas-policy-succession.mjs';
 
@@ -39,7 +40,7 @@ export function policyActivationPayload(request,custodianId,outcome){
 /** Verify the ENTIRE signed succession chain and bind only the last change.
  * This is an offline request proposal; no external write occurs.
  */
-export function preparePolicyActivation(events,initialPolicy,initialPin,decisionFloor,
+function preparePolicyActivationInternal(events,initialPolicy,initialPin,decisionFloor,
  externallyPinnedPolicy,operationId){
  if(!Array.isArray(events)||events.length===0||!id(operationId)||
     !pin(externallyPinnedPolicy))return denied('INVALID_ACTIVATION_INPUT');
@@ -72,7 +73,7 @@ export function preparePolicyActivation(events,initialPolicy,initialPin,decision
 /** Externally signed receipt is evidence of the custodian's assertion only.
  * Fresh and independently pinned signer trust is a caller obligation.
  */
-export function verifyPolicyActivationReceipt(request,receipt,trust){
+function verifyPolicyActivationReceiptInternal(request,receipt,trust){
  if(!validRequest(request)||!exact(receipt,receiptFields)||
     !exact(trust,['namespace','custodianId','publicKeyPem','status','expectedOperationId','trustedBefore'])||
     !id(trust.namespace)||!id(trust.custodianId)||!id(trust.expectedOperationId)||
@@ -111,7 +112,7 @@ export function verifyPolicyActivationReceipt(request,receipt,trust){
 /** Read-only two-sided recovery classification. An APPLIED receipt alone cannot
  * imply durable activation: independently observed external state must advance.
  */
-export function reconcilePolicyActivation(request,observedExternalPolicy,receipt,trust){
+function reconcilePolicyActivationInternal(request,observedExternalPolicy,receipt,trust){
  if(!validRequest(request)||!pin(observedExternalPolicy))
   return state('HOLD','INVALID_RECONCILIATION_INPUT');
  const old=matching(observedExternalPolicy,request.before);
@@ -125,4 +126,16 @@ export function reconcilePolicyActivation(request,observedExternalPolicy,receipt
  if(!verified.ok)return state('HOLD','UNVERIFIED_ACTIVATION_RECEIPT');
  return old?state('HOLD','SIGNED_APPLIED_BUT_EXTERNAL_STILL_BEFORE'):
   state('OBSERVED_COMMITTED','SIGNED_ASSERTION_AND_EXTERNAL_AFTER_NO_AUTHORITY');
+}
+
+export function preparePolicyActivation(events,initialPolicy,initialPin,decisionFloor,externallyPinnedPolicy,operationId){
+ return withHistoricalScanBudget(()=>preparePolicyActivationInternal(events,initialPolicy,initialPin,decisionFloor,externallyPinnedPolicy,operationId),denied);
+}
+
+export function verifyPolicyActivationReceipt(request,receipt,trust){
+ return withHistoricalScanBudget(()=>verifyPolicyActivationReceiptInternal(request,receipt,trust),denied);
+}
+
+export function reconcilePolicyActivation(request,observedExternalPolicy,receipt,trust){
+ return withHistoricalScanBudget(()=>reconcilePolicyActivationInternal(request,observedExternalPolicy,receipt,trust),reason=>state('HOLD',reason));
 }

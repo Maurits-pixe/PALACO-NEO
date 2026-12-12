@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCASProofLedger,proposeCASProofAppend,INITIAL_CAS_PROOF_POSITION} from './cas-proof-ledger.mjs';
 
@@ -91,7 +92,7 @@ export function proposeCustodianKeyRotation(history,pin,request) {
 /** Reverify each signed original receipt with the unique trusted epoch selected
  * by CAS BEFORE revision. A compromised epoch is denied even for past records.
  */
-export function verifyHistoricalCASArchive(entries,archive,trustedFloor,history,pin) {
+function verifyHistoricalCASArchiveInternal(entries,archive,trustedFloor,history,pin) {
   if(!Array.isArray(entries)||!Array.isArray(archive)||archive.length!==entries.length||
     archive.length>10000||!position(trustedFloor)||
     !exact(pin,['version','digest'])||!revision(pin.version)||!hex(pin.digest))
@@ -129,4 +130,8 @@ export function verifyHistoricalCASArchive(entries,archive,trustedFloor,history,
   if(head.count!==chain.position.count||head.head!==chain.position.head)
     return reject('FINAL_PROOF_MISMATCH');
   return good('REVISION_SCOPED_SIGNATURES_VERIFIED_NO_AUTHORITY',chain.position);
+}
+
+export function verifyHistoricalCASArchive(entries,archive,trustedFloor,history,pin){
+ return withHistoricalScanBudget(()=>verifyHistoricalCASArchiveInternal(entries,archive,trustedFloor,history,pin),reject);
 }

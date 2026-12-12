@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCustodianKeyLifecycle} from './cas-custodian-lifecycle.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -64,7 +65,7 @@ export function emergencyQuarantineEntryHash(body,reviews,successorSignature){
 /** Verify a full signed quarantine history for the SAME pinned lifecycle.
  * Successor is nominated only; not added to the current custody registry.
  */
-export function verifyEmergencyQuarantineJournal(history,rotations,historyFloor,
+function verifyEmergencyQuarantineJournalInternal(history,rotations,historyFloor,
  lifecyclePin,entries,policy,policyPin,trustedEmergencyFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(trustedEmergencyFloor,['count','head'])||
@@ -152,3 +153,7 @@ export function verifyEmergencyQuarantineJournal(history,rotations,historyFloor,
    nominations:Object.freeze(nominations)})});
 }
 export const INITIAL_EMERGENCY_QUARANTINE_POSITION=genesis;
+
+export function verifyEmergencyQuarantineJournal(history,rotations,historyFloor,lifecyclePin,entries,policy,policyPin,trustedEmergencyFloor){
+ return withHistoricalScanBudget(()=>verifyEmergencyQuarantineJournalInternal(history,rotations,historyFloor,lifecyclePin,entries,policy,policyPin,trustedEmergencyFloor),fail);
+}

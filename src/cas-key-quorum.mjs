@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyKeyDecisionChain} from './cas-key-decisions.mjs';
 
 /**
@@ -65,7 +66,7 @@ export function keyQuorumReviewPayload(event,reviewerId,role,policyDigest) {
  * before checking each separate OWNER and SECURITY signature.
  * Review endorsements do not establish legal or operational authorization.
  */
-export function verifyDualKeyDecisionReviews(events,initialHistory,initialPin,governors,
+function verifyDualKeyDecisionReviewsInternal(events,initialHistory,initialPin,governors,
   trustedPosition,policy,policyPin,endorsements) {
  let policyDigest;
  try{policyDigest=keyQuorumPolicyDigest(policy);}
@@ -111,4 +112,8 @@ export function verifyDualKeyDecisionReviews(events,initialHistory,initialPin,go
  }
  return Object.freeze({ok:true,reason:'DUAL_SIGNED_KEY_DECISIONS_VERIFIED_NO_AUTHORITY',
   authorized:false,history:chain.history,position:chain.position});
+}
+
+export function verifyDualKeyDecisionReviews(events,initialHistory,initialPin,governors,trustedPosition,policy,policyPin,endorsements){
+ return withHistoricalScanBudget(()=>verifyDualKeyDecisionReviewsInternal(events,initialHistory,initialPin,governors,trustedPosition,policy,policyPin,endorsements),failure);
 }

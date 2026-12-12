@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyAuditCheckpointSuccession,INITIAL_AUDIT_HISTORY_POSITION}
  from './cas-audit-history.mjs';
@@ -57,7 +58,7 @@ function fingerprintHistory(history){
  return {records,retired:[...retired].sort(),active:[...active].sort((a,b)=>a[0]<b[0]?-1:1)};
 }
 /** Independent lifecycle pin protects omissions only if retained externally. */
-export function verifyCustodianKeyLifecycle(history,rotations,historyFloor,lifecyclePin=null){
+function verifyCustodianKeyLifecycleInternal(history,rotations,historyFloor,lifecyclePin=null){
  const base=verifyAuditCheckpointSuccession(history,historyFloor,rotations);
  if(!base.ok)return fail('AUDIT_'+base.reason);
  const view=fingerprintHistory(history);
@@ -101,3 +102,7 @@ export function verifyCustodianKeyLifecycle(history,rotations,historyFloor,lifec
   })});
 }
 export const INITIAL_CUSTODIAN_LIFECYCLE_POSITION=INITIAL_AUDIT_HISTORY_POSITION;
+
+export function verifyCustodianKeyLifecycle(history,rotations,historyFloor,lifecyclePin=null){
+ return withHistoricalScanBudget(()=>verifyCustodianKeyLifecycleInternal(history,rotations,historyFloor,lifecyclePin),fail);
+}

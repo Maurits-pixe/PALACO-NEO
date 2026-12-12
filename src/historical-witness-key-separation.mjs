@@ -20,14 +20,18 @@ const charge=(kind,amount)=>{
  activeScope[kind]+=amount;
  return null;
 };
-export function withHistoricalScanBudget(work){
- if(activeScope)return activeScope.exhausted?fail(activeScope.exhausted):work();
+export function withHistoricalScanBudget(work,onExhaustion=fail){
+ if(activeScope){
+  if(activeScope.exhausted)return onExhaustion(activeScope.exhausted);
+  const result=work();
+  return activeScope.exhausted?onExhaustion(activeScope.exhausted):result;
+ }
  const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,exhausted:null};
  activeScope=scope;
  try{
   const result=work();
   // Exhaustion is sticky even if a nested result was discarded.
-  if(scope.exhausted)return fail(scope.exhausted);
+  if(scope.exhausted)return onExhaustion(scope.exhausted);
   return result;
  }finally{activeScope=null;}
 }

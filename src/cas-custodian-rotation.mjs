@@ -1,4 +1,5 @@
-import {createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createPublicKey} from 'node:crypto';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
 /** NEO-043: verification of explicit old/new custodian key continuity. */
@@ -45,7 +46,7 @@ function validSignature(k,b,signerId,role,s){
   k,Buffer.from(s,'base64'));
 }
 /** Verifies signatures, but never approves or executes a key rotation. */
-export function verifyCustodianRotation(proof,policy,policyPin,expected){
+function verifyCustodianRotationInternal(proof,policy,policyPin,expected){
  if(!exact(proof,proofFields)||!validBody(proof.body)||
     !exact(expected,['namespace','custodianId','oldKeyPem','newKeyPem',
       'atSequence','previousHistoryHead','checkpointId'])||
@@ -85,4 +86,8 @@ export function verifyCustodianRotation(proof,policy,policyPin,expected){
   return fail('MISSING_OWNER_SECURITY_REVIEW');
  return Object.freeze({ok:true,phase:'SIGNED_ROTATION_EVIDENCE_ONLY',
   reason:'CUSTODIAN_KEY_CONTINUITY_VERIFIED_NO_AUTHORITY',authorized:false});
+}
+
+export function verifyCustodianRotation(proof,policy,policyPin,expected){
+ return withHistoricalScanBudget(()=>verifyCustodianRotationInternal(proof,policy,policyPin,expected),fail);
 }

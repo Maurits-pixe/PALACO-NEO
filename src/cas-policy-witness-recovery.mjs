@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createPublicKey} from 'node:crypto';
 import {verifyPolicyActivationLedger,verifyPolicyActivationCheckpoint,
  INITIAL_POLICY_ACTIVATION_POSITION} from './cas-policy-activation-ledger.mjs';
@@ -24,7 +25,7 @@ const same=(x,y)=>x.version===y.version&&x.digest===y.digest;
  * The signed checkpoint may be one revision behind; only exactly one revision
  * lag is recognized as a recoverable observation, never an executable action.
  */
-export function reconcilePolicyWitnesses(entries,externalTrust,initialPolicy,ledgerFloor,
+function reconcilePolicyWitnessesInternal(entries,externalTrust,initialPolicy,ledgerFloor,
  witnesses,externallyObservedPolicy,expectedWitnessIds){
  if(!pin(initialPolicy)||!position(ledgerFloor)||!pin(externallyObservedPolicy)||
     !Array.isArray(witnesses)||witnesses.length<2||witnesses.length>16||
@@ -93,4 +94,8 @@ export function classifyPolicyCheckpointRecovery(before,observed,entries) {
  if(observed.count===before.count)
    return output('UNCHANGED','MATCHES_EXTERNAL_CHECKPOINT');
  return output('PENDING_INDEPENDENT_REVIEW','APPENDED_CHAIN_NOT_AUTHORIZED');
+}
+
+export function reconcilePolicyWitnesses(entries,externalTrust,initialPolicy,ledgerFloor,witnesses,externallyObservedPolicy,expectedWitnessIds){
+ return withHistoricalScanBudget(()=>reconcilePolicyWitnessesInternal(entries,externalTrust,initialPolicy,ledgerFloor,witnesses,externallyObservedPolicy,expectedWitnessIds),reason=>output('HOLD',reason));
 }

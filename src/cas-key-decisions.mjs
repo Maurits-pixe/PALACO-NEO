@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {custodianKeyHistoryDigest,proposeCustodianKeyRotation} from './cas-key-history.mjs';
 
 /**
@@ -49,7 +50,7 @@ function compromisedTransition(before,body) {
  return {schema:'NEO-025-KEY-HISTORY-v1',namespace:before.namespace,
   version:before.version+1,epochs};
 }
-export function verifyKeyDecisionChain(events,initialHistory,initialPin,governors,trustedPosition) {
+function verifyKeyDecisionChainInternal(events,initialHistory,initialPin,governors,trustedPosition) {
  if(!Array.isArray(events)||events.length>256||
     !exact(initialPin,['version','digest'])||!rev(initialPin.version)||!hex(initialPin.digest)||
     !exact(trustedPosition,['count','head'])||
@@ -122,3 +123,7 @@ export function verifyKeyDecisionChain(events,initialHistory,initialPin,governor
   authorized:false,history,position:Object.freeze({count:events.length,head})});
 }
 export const INITIAL_KEY_DECISION_POSITION=Object.freeze({count:0,head:GENESIS});
+
+export function verifyKeyDecisionChain(events,initialHistory,initialPin,governors,trustedPosition){
+ return withHistoricalScanBudget(()=>verifyKeyDecisionChainInternal(events,initialHistory,initialPin,governors,trustedPosition),deny);
+}
