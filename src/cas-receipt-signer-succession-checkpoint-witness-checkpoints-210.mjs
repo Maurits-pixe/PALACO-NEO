@@ -116,6 +116,51 @@ export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
  return verifyEnvelope(entry,witnesses);
 }
 
+/** NEO-213: scan all supplied historical key fields without silent depth truncation.
+ * This diagnostic does not establish historical authenticity or authorize anything.
+ * Bound work explicitly and deny rather than omit evidence when exhausted. */
+export function verifyHistoricalWitnessKeySeparation210(witnessRoster,context,register){
+ const witnessFps=new Set();
+ if(!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
+  return fail('NEO_210_INVALID_WITNESS_ROSTER');
+ for(const t of witnessRoster){
+  const k=key(t?.publicKeyPem);
+  if(!k)return fail('NEO_210_INVALID_WITNESS_ROSTER');
+  const fp=fingerprint(k);
+  if(witnessFps.has(fp))return fail('NEO_210_INVALID_WITNESS_ROSTER');
+  witnessFps.add(fp);
+ }
+ const seen=new WeakSet(),checkedKeys=new Map(),pending=[context,register];
+ const maxFields=100000;
+ let visited=0;
+ try{
+  while(pending.length){
+   const node=pending.pop();
+   if(node===null||typeof node!=='object'||seen.has(node))continue;
+   seen.add(node);
+   const fields=Reflect.ownKeys(node);
+   if(fields.length>maxFields-visited)return fail('NEO_213_HISTORY_SCAN_LIMIT');
+   visited+=fields.length;
+   for(const name of fields){
+    const d=Object.getOwnPropertyDescriptor(node,name);
+    if(!d||!Object.hasOwn(d,'value'))return fail('NEO_210_INVALID_UPSTREAM_CONTEXT');
+    const value=d.value;
+    if(name==='publicKeyPem'){
+     if(typeof value!=='string'||value.length>8192)return fail('NEO_210_INVALID_UPSTREAM_KEY');
+     let fp=checkedKeys.get(value);
+     if(!fp){
+      const k=key(value);if(!k)return fail('NEO_210_INVALID_UPSTREAM_KEY');
+      fp=fingerprint(k);checkedKeys.set(value,fp);
+     }
+     if(witnessFps.has(fp))return fail('NEO_210_NONINDEPENDENT_WITNESS_KEY');
+    }else if(value!==null&&typeof value==='object')pending.push(value);
+   }
+  }
+ }catch{return fail('NEO_210_INVALID_UPSTREAM_CONTEXT');}
+ return Object.freeze({ok:true,phase:'HISTORICAL_KEY_SEPARATION_ONLY_HOLD',
+  reason:'SUPPLIED_KEY_FIELDS_DISTINCT_NO_AUTHORITY',authorized:false,candidate:null});
+}
+
 /** External trusted witness pin, register/checkpoint floors MUST come from
  * separate authenticated monotonic custody. Never activates signing keys.
  */
@@ -140,38 +185,13 @@ export function verifyCheckpointWitnessSuccessionCheckpoints210(
  catch{return fail('NEO_210_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
   return fail('NEO_210_EXTERNAL_WITNESS_PIN_MISMATCH');
- const witnesses=new Map(),witnessFps=new Set();
+ const witnesses=new Map();
  for(const t of witnessRoster){
   const k=key(t.publicKeyPem);
-  witnesses.set(t.custodianId,k);witnessFps.add(fingerprint(k));
+  witnesses.set(t.custodianId,k);
  }
- // Never allow independent checkpoint witnesses to reuse historical reviewer,
- // witness, signer or candidate keys in the fully verified upstream chain.
- const excluded=[];
- // Traverse all authenticated upstream evidence paths, not a hardcoded depth.
- // The NEO-097 context adds a further registration layer above NEO-093.
- const seenNodes=new WeakSet();
- function collect(node,depth){
-  if(depth>32||node===null||typeof node!=='object'||seenNodes.has(node))return;
-  seenNodes.add(node);
-  if(Array.isArray(node)){
-   for(const value of node)collect(value,depth+1);
-   return;
-  }
-  if(Object.prototype.hasOwnProperty.call(node,'publicKeyPem'))
-   excluded.push(node.publicKeyPem);
-  for(const [name,value] of Object.entries(node)){
-   if(name!=='publicKeyPem')collect(value,depth+1);
-  }
- }
- try{collect(context,0);collect(register,0);}
- catch{return fail('NEO_210_INVALID_UPSTREAM_CONTEXT');}
- for(const pem of excluded){
-  const k=key(pem);
-  if(!k)return fail('NEO_210_INVALID_UPSTREAM_KEY');
-  if(witnessFps.has(fingerprint(k)))
-   return fail('NEO_210_NONINDEPENDENT_WITNESS_KEY');
- }
+ const separation=verifyHistoricalWitnessKeySeparation210(witnessRoster,context,register);
+ if(!separation.ok)return separation;
  let previousHash=genesis.head,lastCount=0;
  const ids=new Set(),verified=[];
  for(let i=0;i<checkpoints.length;i++){
