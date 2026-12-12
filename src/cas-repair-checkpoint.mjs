@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyRecoveryEvidence} from './cas-repair-review.mjs';
 
 /** NEO-038: witness-signed, verification-only repair checkpoint. */
@@ -92,7 +93,7 @@ export function recoveryPostEvidenceDigest(approval,post){
  * pinned checkpoint before-position and witness registry MUST come from
  * external custody. No key custody, storage mutation or publication occurs.
  */
-export function verifyRepairCheckpoint(manifest,inventoryPin,lineagePosition,
+function verifyRepairCheckpointInternal(manifest,inventoryPin,lineagePosition,
  pre,post,policy,policyPin,approval,expectedNamespace,
  seal,witnessTrust,expectedWitnessIds,trustedBefore,expectedAfter=null){
  if(!pos(trustedBefore)||!Array.isArray(expectedWitnessIds)||
@@ -165,3 +166,7 @@ export function verifyRepairCheckpoint(manifest,inventoryPin,lineagePosition,
 }
 export const INITIAL_REPAIR_CHECKPOINT_POSITION=Object.freeze({
  count:0,head:'0'.repeat(64)});
+
+export function verifyRepairCheckpoint(manifest,inventoryPin,lineagePosition,pre,post,policy,policyPin,approval,expectedNamespace,seal,witnessTrust,expectedWitnessIds,trustedBefore,expectedAfter=null){
+ return withHistoricalScanBudget(()=>verifyRepairCheckpointInternal(manifest,inventoryPin,lineagePosition,pre,post,policy,policyPin,approval,expectedNamespace,seal,witnessTrust,expectedWitnessIds,trustedBefore,expectedAfter),deny);
+}

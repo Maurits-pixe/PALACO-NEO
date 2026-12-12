@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {transferInventoryDigest} from './cas-custody-lineage.mjs';
 
 /** NEO-036. Read-only byte verification and two-replica repair proposal. */
@@ -63,7 +64,7 @@ function validateBytes(artifacts,expected){
  * All available bytes are rehashed against the externally pinned manifest.
  * The signing key and freshness/identity must be separately authenticated.
  */
-export function assessReplicaArchive(manifest,pinnedInventoryDigest,lineagePosition,
+function assessReplicaArchiveInternal(manifest,pinnedInventoryDigest,lineagePosition,
  replicas,trusts,expectedReplicaIds,expectedNamespace){
  let digest;
  try{digest=transferInventoryDigest(manifest);}catch{return denied('INVALID_MANIFEST');}
@@ -126,4 +127,8 @@ export function assessReplicaArchive(manifest,pinnedInventoryDigest,lineagePosit
      missingArtifactIds:Object.freeze(affected),
      defectiveReplicas:Object.freeze(defective)
     })}));
+}
+
+export function assessReplicaArchive(manifest,pinnedInventoryDigest,lineagePosition,replicas,trusts,expectedReplicaIds,expectedNamespace){
+ return withHistoricalScanBudget(()=>assessReplicaArchiveInternal(manifest,pinnedInventoryDigest,lineagePosition,replicas,trusts,expectedReplicaIds,expectedNamespace),denied);
 }

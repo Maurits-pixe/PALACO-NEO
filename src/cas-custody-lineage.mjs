@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCaseHandoff} from './cas-case-custody.mjs';
 
 /**
@@ -98,7 +99,7 @@ function entryDigest(sequence,body,receipt){
  * Each transfer includes all artifact bytes, plus destination's independently
  * pinned signed observation binding those bytes to the handoff and prior tip.
  */
-export function verifyCustodyLineage(entries,caseEvidence,policy,policyPin,
+function verifyCustodyLineageInternal(entries,caseEvidence,policy,policyPin,
  trustedJournalFloor,steps,initialCustodian,trustedLineageFloor){
  if(!Array.isArray(steps)||steps.length>64||!id(initialCustodian)||
     !position(trustedLineageFloor))return deny('INVALID_LINEAGE_INPUT');
@@ -145,3 +146,7 @@ export function verifyCustodyLineage(entries,caseEvidence,policy,policyPin,
    caseId,custodianId:source,inventoryDigest,entries:Object.freeze(resultEntries)})});
 }
 export const INITIAL_CUSTODY_LINEAGE_POSITION=Object.freeze({count:0,head:HEAD});
+
+export function verifyCustodyLineage(entries,caseEvidence,policy,policyPin,trustedJournalFloor,steps,initialCustodian,trustedLineageFloor){
+ return withHistoricalScanBudget(()=>verifyCustodyLineageInternal(entries,caseEvidence,policy,policyPin,trustedJournalFloor,steps,initialCustodian,trustedLineageFloor),deny);
+}

@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {policyCheckpointPayload} from './cas-policy-activation-ledger.mjs';
 
 /**
@@ -51,7 +52,7 @@ function digestPair(pair,witnessId){
  * A floor above one of the signed claims invalidates it; keep historical
  * floor snapshots separately when investigating older signatures.
  */
-export function inspectWitnessEquivocation(first,second,trust){
+function inspectWitnessEquivocationInternal(first,second,trust){
  if(!exact(trust,['namespace','witnessId','publicKeyPem','status','trustedCheckpointFloor'])||
     !id(trust.namespace)||!id(trust.witnessId)||
     typeof trust.publicKeyPem!=='string'||trust.publicKeyPem.length>8192||
@@ -89,7 +90,7 @@ export function inspectWitnessEquivocation(first,second,trust){
 /** Independently recheck the COMPLETE original signed evidence, never only
  * an untrusted digest or caller-provided verdict.
  */
-export function verifyWitnessEquivocationDossier(dossier,trust){
+function verifyWitnessEquivocationDossierInternal(dossier,trust){
  if(!exact(dossier,['schema','namespace','witnessId','count','first','second','digest'])||
     dossier.schema!=='NEO-032-EQUIVOCATION-v1'||!id(dossier.namespace)||
     !id(dossier.witnessId)||!hex(dossier.digest)||
@@ -108,7 +109,7 @@ export function verifyWitnessEquivocationDossier(dossier,trust){
 /** Escalation is an audit recommendation only; no quarantine, revocation,
  * notifications or governance actions are carried out here.
  */
-export function classifyWitnessEscalation(dossier,trust,reviewEvidence){
+function classifyWitnessEscalationInternal(dossier,trust,reviewEvidence){
  const verified=verifyWitnessEquivocationDossier(dossier,trust);
  if(verified.phase!=='ESCALATE_HOLD')return status('HOLD','INSUFFICIENT_CONFLICT_EVIDENCE');
  if(!exact(reviewEvidence,['caseId','ownerReviewed','securityReviewed'])||
@@ -119,4 +120,16 @@ export function classifyWitnessEscalation(dossier,trust,reviewEvidence){
   return status('ESCALATE_HOLD','HUMAN_REVIEW_REQUIRED');
  // These booleans are NOT signed attestations; they do not release HOLD.
  return status('ESCALATE_HOLD','UNAUTHENTICATED_REVIEW_CLAIM_NO_RELEASE');
+}
+
+export function inspectWitnessEquivocation(first,second,trust){
+ return withHistoricalScanBudget(()=>inspectWitnessEquivocationInternal(first,second,trust),bad);
+}
+
+export function verifyWitnessEquivocationDossier(dossier,trust){
+ return withHistoricalScanBudget(()=>verifyWitnessEquivocationDossierInternal(dossier,trust),reason=>status('HOLD',reason));
+}
+
+export function classifyWitnessEscalation(dossier,trust,reviewEvidence){
+ return withHistoricalScanBudget(()=>classifyWitnessEscalationInternal(dossier,trust,reviewEvidence),reason=>status('HOLD',reason));
 }

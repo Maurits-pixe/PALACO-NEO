@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyEscalationJournal} from './cas-escalation-journal.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -70,7 +71,7 @@ function signedBy(pem,payload,signature){
  * The journal MUST revalidate all full forensic dossiers. Custody evidence
  * cannot replace any missing journal entry or original witness signature.
  */
-export function verifyCaseHandoff(entries,caseEvidence,policy,policyPin,trustedFloor,
+function verifyCaseHandoffInternal(entries,caseEvidence,policy,policyPin,trustedFloor,
  handoff,destinationTrust){
  const journal=verifyEscalationJournal(entries,caseEvidence,policy,policyPin,trustedFloor);
  if(!journal.ok)return deny('JOURNAL_'+journal.reason);
@@ -146,4 +147,8 @@ export function classifyCaseCustodyObservation(handoffResult,fromObservation,toO
   return Object.freeze({phase:'HOLD',reason:'CONFLICTING_CUSTODY_OBSERVATIONS',authorized:false});
  return Object.freeze({phase:'MATCHING_ASSERTIONS',reason:'NO_INDEPENDENT_CUSTODY_PROOF',
   authorized:false});
+}
+
+export function verifyCaseHandoff(entries,caseEvidence,policy,policyPin,trustedFloor,handoff,destinationTrust){
+ return withHistoricalScanBudget(()=>verifyCaseHandoffInternal(entries,caseEvidence,policy,policyPin,trustedFloor,handoff,destinationTrust),deny);
 }

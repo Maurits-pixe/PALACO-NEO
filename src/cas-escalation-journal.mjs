@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyWitnessEquivocationDossier} from './cas-witness-equivocation.mjs';
 import {keyQuorumPolicyDigest} from './cas-key-quorum.mjs';
 
@@ -39,7 +40,7 @@ export function escalationEntryHash(body,reviews){
  ])).digest('hex');
 }
 /** Require externally pinned old policy and reverify all original signatures. */
-export function verifyEscalationJournal(entries,caseEvidence,policy,policyPin,trustedFloor){
+function verifyEscalationJournalInternal(entries,caseEvidence,policy,policyPin,trustedFloor){
  if(!Array.isArray(entries)||!Array.isArray(caseEvidence)||entries.length>256||
     entries.length!==caseEvidence.length||!pos(trustedFloor)||
     !exact(policyPin,['version','digest'])||
@@ -101,4 +102,8 @@ export function verifyEscalationJournal(entries,caseEvidence,policy,policyPin,tr
     caseId,status:'ESCALATED_HOLD',dossierDigest:cases.get(caseId)
    })))
   })});
+}
+
+export function verifyEscalationJournal(entries,caseEvidence,policy,policyPin,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyEscalationJournalInternal(entries,caseEvidence,policy,policyPin,trustedFloor),bad);
 }

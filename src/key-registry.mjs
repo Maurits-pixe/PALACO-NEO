@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash} from 'node:crypto';
 import {verifyAttestedCheckpoint} from './attestation.mjs';
 import {GENESIS_HASH} from './audit.mjs';
@@ -46,7 +47,7 @@ export function keyRegistryDigest(registry) {
  * options.trustedRegistryDigest and options.trustedFloor must be independently
  * anchored. A supplied registry cannot authenticate itself.
  */
-export function verifyRegistryAttestation(records, envelope, registry, options) {
+function verifyRegistryAttestationInternal(records, envelope, registry, options) {
   if (!validRegistry(registry) ||
       !exact(envelope,['namespace','anchor','signature','keyId']) ||
       !exact(options,['namespace','trustedRegistryDigest','minimumRegistryVersion','trustedFloor']) ||
@@ -83,4 +84,8 @@ export function verifyRegistryAttestation(records, envelope, registry, options) 
   if (!verified.ok) return deny(verified.reason);
   return Object.freeze({ok:true,reason:'REGISTRY_ATTESTATION_VERIFIED_NOT_AUTHORIZED',
     authorized:false,anchor:verified.anchor});
+}
+
+export function verifyRegistryAttestation(records,envelope,registry,options){
+ return withHistoricalScanBudget(()=>verifyRegistryAttestationInternal(records,envelope,registry,options),deny);
 }
