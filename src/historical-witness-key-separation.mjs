@@ -3,6 +3,8 @@ import {createHash,createPublicKey} from 'node:crypto';
 // NEO-214: shared bounded scanner, independent of all checkpoint verifiers.
 // This is a key-separation diagnostic, not authentication of the evidence.
 const MAX_FIELDS=100000;
+const MAX_KEY_PARSES=2048;
+const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 function fingerprint(pem){
  if(typeof pem!=='string'||pem.length<1||pem.length>8192)return null;
@@ -20,7 +22,25 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
  const invalidKeyError=version===72?'BAD_UPSTREAM_TRUST_KEY':'INVALID_UPSTREAM_KEY';
  const witnessFps=new Set(),seen=new WeakSet(),checkedKeys=new Map();
  const pending=[context,register];
- let visited=0;
+ let visited=0,keyParses=0,keyBytes=0;
+ // Charge every encountered key field, including cache hits. Parse only once
+ // per exact input within this invocation; never reuse state across calls.
+ function readKey(pem,invalidReason){
+  if(typeof pem!=='string'||pem.length<1||pem.length>8192)
+   return {error:invalidReason};
+  const bytes=Buffer.byteLength(pem,'utf8');
+  if(bytes>MAX_KEY_BYTES-keyBytes)return {error:'NEO_218_KEY_BYTES_LIMIT'};
+  keyBytes+=bytes;
+  let fp=checkedKeys.get(pem);
+  if(!fp){
+   if(keyParses>=MAX_KEY_PARSES)return {error:'NEO_218_KEY_PARSE_LIMIT'};
+   keyParses++;
+   fp=fingerprint(pem);
+   if(!fp)return {error:invalidReason};
+   checkedKeys.set(pem,fp);
+  }
+  return {fp};
+ }
  try{
   if(!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
    return fail(reason(rosterError));
@@ -29,9 +49,10 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
    const d=row&&Object.hasOwn(row,'value')&&row.value!==null&&
     typeof row.value==='object'&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
    if(!d||!Object.hasOwn(d,'value'))return fail(reason(rosterError));
-   const fp=fingerprint(d.value);
-   if(!fp||witnessFps.has(fp))return fail(reason(rosterError));
-   witnessFps.add(fp);
+   const parsed=readKey(d.value,reason(rosterError));
+   if(parsed.error)return fail(parsed.error);
+   if(witnessFps.has(parsed.fp))return fail(reason(rosterError));
+   witnessFps.add(parsed.fp);
   }
   while(pending.length){
    const node=pending.pop();
@@ -46,14 +67,9 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
     if(!d||!Object.hasOwn(d,'value'))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
     const value=d.value;
     if(name==='publicKeyPem'){
-     if(typeof value!=='string'||value.length>8192)return fail(reason(invalidKeyError));
-     let fp=checkedKeys.get(value);
-     if(!fp){
-      fp=fingerprint(value);
-      if(!fp)return fail(reason(invalidKeyError));
-      checkedKeys.set(value,fp);
-     }
-     if(witnessFps.has(fp))return fail(reason(reuseError));
+     const parsed=readKey(value,reason(invalidKeyError));
+     if(parsed.error)return fail(parsed.error);
+     if(witnessFps.has(parsed.fp))return fail(reason(reuseError));
     }else if(value!==null&&typeof value==='object')pending.push(value);
    }
   }
