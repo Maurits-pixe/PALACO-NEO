@@ -104,12 +104,12 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
   return {fp};
  }
  try{
-  if(!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
+  if(types.isProxy(witnessRoster)||!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
    return fail(reason(rosterError));
   for(let i=0;i<witnessRoster.length;i++){
    const row=Object.getOwnPropertyDescriptor(witnessRoster,String(i));
    const d=row&&Object.hasOwn(row,'value')&&row.value!==null&&
-    typeof row.value==='object'&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
+    typeof row.value==='object'&&!types.isProxy(row.value)&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
    if(!d||!Object.hasOwn(d,'value'))return fail(reason(rosterError));
    const parsed=readKey(d.value,reason(rosterError));
    if(parsed.error)return fail(parsed.error);
@@ -118,6 +118,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
   }
   while(pending.length){
    const node=pending.pop();
+   if(typeof node==='function'||types.isProxy(node))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
    if(node===null||typeof node!=='object'||seen.has(node))continue;
    seen.add(node);
    const fields=Reflect.ownKeys(node);
@@ -134,7 +135,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
      const parsed=readKey(value,reason(invalidKeyError));
      if(parsed.error)return fail(parsed.error);
      if(witnessFps.has(parsed.fp))return fail(reason(reuseError));
-    }else if(value!==null&&typeof value==='object')pending.push(value);
+    }else if(value!==null&&(typeof value==='object'||typeof value==='function'))pending.push(value);
    }
   }
  }catch{return fail(reason('INVALID_UPSTREAM_CONTEXT'));}
