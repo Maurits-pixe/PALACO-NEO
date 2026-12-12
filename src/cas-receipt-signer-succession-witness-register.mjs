@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyWitnessSuccession084} from './cas-receipt-signer-succession-witness-transition.mjs';
 import {successionCheckpointWitnessDigest082} from './cas-receipt-signer-succession-register-checkpoints.mjs';
@@ -56,7 +57,7 @@ export function witnessSuccessionRegisterEntryHash085(sequence,previousHash,
 /** `context` and `floor` come from separate authenticated custody.
  * Historical evidence is never permission to activate a witness roster.
  */
-export function verifyWitnessSuccessionRegister085(entries,context,externalFloor){
+function verifyWitnessSuccessionRegister085Internal(entries,context,externalFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['register','upstream','registerFloor','checkpoints',
      'witnessSnapshots','externalWitnessPin','checkpointFloor'])||
@@ -105,4 +106,8 @@ export function verifyWitnessSuccessionRegister085(entries,context,externalFloor
   reason:'SIGNED_PROPOSAL_HISTORY_NO_WITNESS_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:entries.length,head}),
    verified:Object.freeze(verified)})});
+}
+
+export function verifyWitnessSuccessionRegister085(entries,context,externalFloor){
+ return withHistoricalScanBudget(()=>verifyWitnessSuccessionRegister085Internal(entries,context,externalFloor));
 }

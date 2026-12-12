@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccession196}
  from './cas-receipt-signer-succession-checkpoint-witness-transition-196.mjs';
@@ -83,7 +84,7 @@ export function checkpointWitnessSuccessionProposalEntryHash197(sequence,previou
 /** `context` and `externalFloor` MUST derive from separate authenticated,
  * monotonically maintained custody. This function performs no state changes.
  */
-export function verifyCheckpointWitnessSuccessionProposalRegister197(
+function verifyCheckpointWitnessSuccessionProposalRegister197Internal(
  entries,context,externalFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['register','upstream','registerFloor','checkpoints',
@@ -143,4 +144,8 @@ export function verifyCheckpointWitnessSuccessionProposalRegister197(
   reason:'SIGNED_HISTORY_ONLY_NO_WITNESS_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:entries.length,head}),
    verified:Object.freeze(verified)})});
+}
+
+export function verifyCheckpointWitnessSuccessionProposalRegister197(entries,context,externalFloor){
+ return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccessionProposalRegister197Internal(entries,context,externalFloor));
 }

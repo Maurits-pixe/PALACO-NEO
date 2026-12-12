@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyReceiptTransferIncidentEvidenceTransfer}
  from './cas-receipt-transfer-incident-evidence.mjs';
@@ -42,7 +43,7 @@ export function receiptTransferIncidentReceiptEntryHash(body,transfer){
   body.transferDigest,body.checkpointPosition.count,body.checkpointPosition.head,
   statements,roster,[...transfer.expectedRecipientIds].sort()]);
 }
-export function verifyReceiptTransferIncidentReceiptHistory(records,trustedFloor){
+function verifyReceiptTransferIncidentReceiptHistoryInternal(records,trustedFloor){
  if(!Array.isArray(records)||records.length>64||!pos(trustedFloor))
   return deny('INVALID_RECEIPT_HISTORY_INPUT');
  if(records.length<trustedFloor.count)return deny('RECEIPT_HISTORY_ROLLBACK');
@@ -100,7 +101,7 @@ export function verifyReceiptTransferIncidentReceiptHistory(records,trustedFloor
    receipts:Object.freeze(results)})});
 }
 /** Full NEO-066 proof validation on both sides prevents forged contradictions. */
-export function inspectReceiptTransferIncidentArchiveContradiction(left,right,recipientId){
+function inspectReceiptTransferIncidentArchiveContradictionInternal(left,right,recipientId){
  if(!exact(left,inputKeys)||!exact(right,inputKeys)||!id(recipientId))
   return deny('INVALID_ARCHIVE_CONTRADICTION_INPUT');
  const a=verifyReceiptTransferIncidentEvidenceTransfer(left.bundle,left.receipts,left.trusts,
@@ -130,3 +131,11 @@ export function inspectReceiptTransferIncidentArchiveContradiction(left,right,re
     left.bundle.namespace,a.candidate.transferId,recipientId,fa,d])})});
 }
 export const INITIAL_RECEIPT_TRANSFER_INCIDENT_RECEIPT_POSITION=genesis;
+
+export function verifyReceiptTransferIncidentReceiptHistory(records,trustedFloor){
+ return withHistoricalScanBudget(()=>verifyReceiptTransferIncidentReceiptHistoryInternal(records,trustedFloor));
+}
+
+export function inspectReceiptTransferIncidentArchiveContradiction(left,right,recipientId){
+ return withHistoricalScanBudget(()=>inspectReceiptTransferIncidentArchiveContradictionInternal(left,right,recipientId));
+}

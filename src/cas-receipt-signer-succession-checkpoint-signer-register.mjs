@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointSignerSuccession088}
  from './cas-receipt-signer-succession-checkpoint-signer-transition.mjs';
@@ -62,7 +63,7 @@ export function checkpointSignerSuccessionProposalEntryHash089(sequence,previous
 /** `context` and monotonic `externalFloor` MUST be independently authenticated.
  * Does not issue signing authority even when every proof is cryptographically valid.
  */
-export function verifyCheckpointSignerSuccessionProposalRegister089(
+function verifyCheckpointSignerSuccessionProposalRegister089Internal(
  entries,context,externalFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['register','upstream','registerFloor','checkpoints',
@@ -117,4 +118,8 @@ export function verifyCheckpointSignerSuccessionProposalRegister089(
   reason:'SIGNED_HISTORY_ONLY_NO_SIGNER_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:entries.length,head}),
    verified:Object.freeze(verified)})});
+}
+
+export function verifyCheckpointSignerSuccessionProposalRegister089(entries,context,externalFloor){
+ return withHistoricalScanBudget(()=>verifyCheckpointSignerSuccessionProposalRegister089Internal(entries,context,externalFloor));
 }

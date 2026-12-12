@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {custodianHistoricalSignerRosterDigest} from './cas-receipt-custodian-signer-continuity.mjs';
 import {verifySignerTransition074} from './cas-receipt-custodian-signer-transition.mjs';
@@ -56,7 +57,7 @@ export function signerProposalRegisterEntryHash(sequence,previousHash,proposal,n
  * reverified through NEO-074 → 073 → 072 → 071 → 070.
  * A rival proposed roster for the same trusted checkpoint is quarantined.
  */
-export function verifySignerProposalRegister(entries,context,trustedRegisterFloor){
+function verifySignerProposalRegisterInternal(entries,context,trustedRegisterFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['history','historyTrust','checkpoints','signerSnapshots',
      'trustedRosterPin','checkpointFloor'])||!pos(trustedRegisterFloor))
@@ -100,4 +101,8 @@ export function verifySignerProposalRegister(entries,context,trustedRegisterFloo
    position:Object.freeze({count:entries.length,head}),
    entries:Object.freeze(verified)
   })});
+}
+
+export function verifySignerProposalRegister(entries,context,trustedRegisterFloor){
+ return withHistoricalScanBudget(()=>verifySignerProposalRegisterInternal(entries,context,trustedRegisterFloor));
 }

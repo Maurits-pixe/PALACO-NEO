@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifySignerTransition074} from './cas-receipt-custodian-signer-transition.mjs';
 import {signerProposalRegisterEntryHash} from './cas-receipt-signer-proposal-register.mjs';
 
@@ -61,7 +62,7 @@ export function signerConflictAttestationPayload(body,custodianId){
   body.checkpointFloor.count,body.checkpointFloor.head,
   body.previousRosterDigest,body.proposedRosterDigests,body.action,custodianId]),'utf8');
 }
-export function verifySignerTransitionConflict(first,second,context,body,
+function verifySignerTransitionConflictInternal(first,second,context,body,
  custodianTrust,attestations,independentCustodyPin){
  if(!exact(context,['history','historyTrust','checkpoints','signerSnapshots',
        'trustedRosterPin','checkpointFloor'])||
@@ -145,4 +146,8 @@ export function verifySignerTransitionConflict(first,second,context,body,
    checkpointFloor:body.checkpointFloor,
    proposedRosterDigests:Object.freeze(targets)
   })});
+}
+
+export function verifySignerTransitionConflict(first,second,context,body,custodianTrust,attestations,independentCustodyPin){
+ return withHistoricalScanBudget(()=>verifySignerTransitionConflictInternal(first,second,context,body,custodianTrust,attestations,independentCustodyPin));
 }

@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as edVerify} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as edVerify} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {verifyReceiptIncidentCheckpointHistory} from './cas-receipt-incident-checkpoints.mjs';
 
 /** NEO-061: evidence-only transfer of complete NEO-060 receipt-incident checkpoints. */
@@ -68,7 +69,7 @@ export function receiptIncidentEvidenceReceiptPayload(bundle,recipientId){
 /** Verifies full original bytes and all nested NEO-055/054/... proofs;
  * signed archive receipts are declarations, not proof of remote storage.
  */
-export function verifyReceiptIncidentEvidenceTransfer(
+function verifyReceiptIncidentEvidenceTransferInternal(
  bundle,receipts,trusts,expectedRecipientIds,trustedTransferDigest=null
 ){
  if(!validBundle(bundle)||!Array.isArray(receipts)||!Array.isArray(trusts)||
@@ -145,4 +146,8 @@ export function verifyReceiptIncidentEvidenceTransfer(
    checkpointPosition:verified.candidate.position,
    manifestDigest:bundle.manifest.contentDigest,
    recipientIds:Object.freeze([...seen].sort())})});
+}
+
+export function verifyReceiptIncidentEvidenceTransfer(bundle,receipts,trusts,expectedRecipientIds,trustedTransferDigest=null){
+ return withHistoricalScanBudget(()=>verifyReceiptIncidentEvidenceTransferInternal(bundle,receipts,trusts,expectedRecipientIds,trustedTransferDigest));
 }

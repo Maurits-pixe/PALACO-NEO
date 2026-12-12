@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {conflictCustodyCheckpointSignerDigest} from './cas-receipt-conflict-custody-checkpoints.mjs';
 import {verifyHistoricalConflictCheckpointSigners} from './cas-receipt-conflict-checkpoint-signer-continuity.mjs';
 
@@ -59,7 +60,7 @@ export function checkpointSignerSuccessionPayload080(body,role,signerId){
   body.previousSignerDigest,body.proposedSignerDigest,
   body.action,role,signerId]),'utf8');
 }
-export function verifyCheckpointSignerSuccession080(ledger,context,ledgerFloor,
+function verifyCheckpointSignerSuccession080Internal(ledger,context,ledgerFloor,
  checkpoints,signerSnapshots,trustedPin,checkpointFloor,proposal,newRoster,
  attestations,reviewers){
  if(!validBody(proposal)||!exact(trustedPin,['namespace','signerDigest'])||
@@ -130,4 +131,8 @@ export function verifyCheckpointSignerSuccession080(ledger,context,ledgerFloor,
   candidate:Object.freeze({transitionId:proposal.transitionId,
    checkpointPosition:upstream.candidate.checkpointPosition,
    previousSignerDigest:oldRoster.digest,proposedSignerDigest:nextRoster.digest})});
+}
+
+export function verifyCheckpointSignerSuccession080(ledger,context,ledgerFloor,checkpoints,signerSnapshots,trustedPin,checkpointFloor,proposal,newRoster,attestations,reviewers){
+ return withHistoricalScanBudget(()=>verifyCheckpointSignerSuccession080Internal(ledger,context,ledgerFloor,checkpoints,signerSnapshots,trustedPin,checkpointFloor,proposal,newRoster,attestations,reviewers));
 }

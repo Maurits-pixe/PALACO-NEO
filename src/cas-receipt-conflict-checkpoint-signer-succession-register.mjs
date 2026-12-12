@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointSignerSuccession080}
  from './cas-receipt-conflict-checkpoint-signer-succession.mjs';
@@ -67,7 +68,7 @@ export function checkpointSignerSuccessionRegisterEntryHash(sequence,previousHas
  * Any second proposal for an already reviewed signer root/checkpoint is HOLD:
  * equal target is replay/redundancy; distinct target is conflict/quarantine.
  */
-export function verifyCheckpointSignerSuccessionRegister(entries,context,externalFloor){
+function verifyCheckpointSignerSuccessionRegisterInternal(entries,context,externalFloor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['ledger','upstream','ledgerFloor','checkpoints',
      'signerSnapshots','trustedPin','checkpointFloor'])||
@@ -118,4 +119,8 @@ export function verifyCheckpointSignerSuccessionRegister(entries,context,externa
   reason:'SIGNED_HISTORY_ONLY_NO_SIGNER_ACTIVATION',authorized:false,
   candidate:Object.freeze({position:Object.freeze({count:entries.length,head}),
    verified:Object.freeze(verified)})});
+}
+
+export function verifyCheckpointSignerSuccessionRegister(entries,context,externalFloor){
+ return withHistoricalScanBudget(()=>verifyCheckpointSignerSuccessionRegisterInternal(entries,context,externalFloor));
 }

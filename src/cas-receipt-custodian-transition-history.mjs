@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash} from 'node:crypto';
 import {receiptCheckpointCustodianRosterDigest} from './cas-receipt-checkpoint-custodian-continuity.mjs';
 import {verifyCustodianTransitionEvidence} from './cas-receipt-custodian-transition.mjs';
@@ -43,7 +44,7 @@ export function custodianTransitionHistoryEntryHash(sequence,previousHash,body,
  * checkpoint floors, a pinned reviewer trust roster, and a monotonic history floor.
  * A caller may not derive these pins from the untrusted history.
  */
-export function verifyCustodianTransitionHistory(rows,trusted){
+function verifyCustodianTransitionHistoryInternal(rows,trusted){
  if(!Array.isArray(rows)||rows.length>64||
     !exact(trusted,['namespace','initialRosterDigest','checkpointFloors',
      'reviewerTrust','historyFloor'])||
@@ -95,4 +96,8 @@ export function verifyCustodianTransitionHistory(rows,trusted){
    proposedRosterDigest:currentDigest,
    verified:Object.freeze(verified)
   })});
+}
+
+export function verifyCustodianTransitionHistory(rows,trusted){
+ return withHistoricalScanBudget(()=>verifyCustodianTransitionHistoryInternal(rows,trusted));
 }

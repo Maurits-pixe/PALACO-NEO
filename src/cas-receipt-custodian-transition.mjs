@@ -1,4 +1,5 @@
-import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
+import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {createHash,createPublicKey} from 'node:crypto';
 import {receiptCheckpointCustodianRosterDigest} from './cas-receipt-checkpoint-custodian-continuity.mjs';
 
 /** NEO-070: offline evidence verifier for a proposed custodian transition.
@@ -57,7 +58,7 @@ function roster(namespace,rows){
 /** Requires ALL old and ALL proposed custodians + distinct pinned OWNER/SECURITY.
  * trusted must come from authenticated custody: never derive pins from proposal.
  */
-export function verifyCustodianTransitionEvidence(body,oldRoster,newRoster,
+function verifyCustodianTransitionEvidenceInternal(body,oldRoster,newRoster,
  attestations,reviewerTrust,trusted){
  if(!validBody(body)||!exact(trusted,['namespace','checkpointFloor','rosterDigest'])||
     trusted.namespace!==body.namespace||!pos(trusted.checkpointFloor)||
@@ -111,4 +112,8 @@ export function verifyCustodianTransitionEvidence(body,oldRoster,newRoster,
    transitionId:body.transitionId,previousRosterDigest:previous.digest,
    proposedRosterDigest:proposed.digest,checkpointFloor:body.checkpointFloor
   })});
+}
+
+export function verifyCustodianTransitionEvidence(body,oldRoster,newRoster,attestations,reviewerTrust,trusted){
+ return withHistoricalScanBudget(()=>verifyCustodianTransitionEvidenceInternal(body,oldRoster,newRoster,attestations,reviewerTrust,trusted));
 }

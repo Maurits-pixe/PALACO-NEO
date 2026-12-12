@@ -1,3 +1,4 @@
+import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifySignerTransitionConflict} from './cas-receipt-signer-conflict-attestations.mjs';
 
@@ -60,7 +61,7 @@ export function signerConflictCustodyLedgerEntryHash(sequence,previousHash,
 /** `context` and `floor` MUST be independently authenticated (external).
  * Checks *every* original Ed25519 claim via NEO-076, not just stored hashes.
  */
-export function verifySignerConflictCustodyLedger(entries,context,floor){
+function verifySignerConflictCustodyLedgerInternal(entries,context,floor){
  if(!Array.isArray(entries)||entries.length>64||
     !exact(context,['history','historyTrust','checkpoints','signerSnapshots',
      'trustedRosterPin','checkpointFloor'])||!pos(floor))
@@ -102,4 +103,8 @@ export function verifySignerConflictCustodyLedger(entries,context,floor){
    position:Object.freeze({count:entries.length,head}),
    verified:Object.freeze(verified)
   })});
+}
+
+export function verifySignerConflictCustodyLedger(entries,context,floor){
+ return withHistoricalScanBudget(()=>verifySignerConflictCustodyLedgerInternal(entries,context,floor));
 }
