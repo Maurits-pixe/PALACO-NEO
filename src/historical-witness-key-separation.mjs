@@ -10,7 +10,9 @@ const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
-const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024});
+const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024,expandedWork:8000000,serializationBytes:512*1024*1024});
+// NEO-232: conservative logical expansion per snapshot, independent of allocation.
+const MAX_EXPANDED_WORK=1000000,MAX_SERIALIZATION_BYTES=128*1024*1024;
 // NEO-227: retain a closed scope marker in descendant async contexts.
 // An escaped continuation cannot silently obtain a fresh crypto budget.
 const scopeStorage=new AsyncLocalStorage();
@@ -22,7 +24,7 @@ const charge=(kind,amount)=>{
  if(activeScope.closed)return CLOSED_SCOPE;
  if(activeScope.exhausted)return activeScope.exhausted;
  if(amount>TOTAL_LIMITS[kind]-activeScope[kind]){
-  activeScope.exhausted=kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':kind==='preflightFields'?'NEO_230_TOTAL_PREFLIGHT_FIELDS_LIMIT':kind==='preflightBytes'?'NEO_230_TOTAL_PREFLIGHT_BYTES_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
+  activeScope.exhausted=kind==='expandedWork'?'NEO_232_TOTAL_EXPANDED_WORK_LIMIT':kind==='serializationBytes'?'NEO_232_TOTAL_SERIALIZATION_BYTES_LIMIT':kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':kind==='preflightFields'?'NEO_230_TOTAL_PREFLIGHT_FIELDS_LIMIT':kind==='preflightBytes'?'NEO_230_TOTAL_PREFLIGHT_BYTES_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
   return activeScope.exhausted;
  }
  activeScope[kind]+=amount;
@@ -56,7 +58,7 @@ function executeSync(scope,work,onExhaustion){
 export function withHistoricalScanBudget(work,onExhaustion=fail){
  const activeScope=scopeStorage.getStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
  return scopeStorage.run(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
   finally{scope.closed=true;}
@@ -189,6 +191,20 @@ export function snapshotEvidence230(inputs){
   if(exhausted)reject(exhausted);
   bytes+=n;
  }
+ // Bound a JSON-like expansion conservatively without materializing it.
+ // Every UTF-16 unit can occupy six escaped ASCII bytes. Include hidden
+ // own fields, array holes and punctuation even if a serializer omits them.
+ const stringBound=value=>2+6*value.length;
+ function cost(value){
+  if(value!==null&&typeof value==='object')return metadata.get(value);
+  return {height:0,work:1,bytes:typeof value==='string'?stringBound(value):
+   typeof value==='number'?32:5};
+ }
+ function addCost(total,work,bytes){
+  if(work>MAX_EXPANDED_WORK-total.work)reject('NEO_232_EXPANDED_WORK_LIMIT');
+  if(bytes>MAX_SERIALIZATION_BYTES-total.bytes)reject('NEO_232_SERIALIZATION_BYTES_LIMIT');
+  total.work+=work;total.bytes+=bytes;
+ }
  function copy(value,depth){
   if(depth>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
   if(typeof value==='string'){countBytes(value);return value;}
@@ -197,13 +213,13 @@ export function snapshotEvidence230(inputs){
   if(active.has(value))reject('NEO_230_CYCLIC_EVIDENCE');
   const prior=reusable?.get(value);
   if(prior!==undefined){
-   if(depth+prior>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
+   if(depth+prior.height>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
    metadata.set(value,prior);
    return value;
   }
   if(copies.has(value)){
-   const existing=copies.get(value),height=metadata.get(existing);
-   if(depth+height>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
+   const existing=copies.get(value),priorCost=metadata.get(existing);
+   if(depth+priorCost.height>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
    return existing;
   }
   const array=Array.isArray(value);
@@ -215,7 +231,8 @@ export function snapshotEvidence230(inputs){
   fields+=keys.length;
   const target=array?new Array(value.length):Object.create(Object.getPrototypeOf(value));
   copies.set(value,target);active.add(value);
-  let height=0;
+  const total={height:0,work:1,bytes:2};
+  if(array)addCost(total,value.length,5*value.length);
   for(const name of keys){
    if(typeof name!=='string')reject(invalid);
    const d=Object.getOwnPropertyDescriptor(value,name);
@@ -223,14 +240,15 @@ export function snapshotEvidence230(inputs){
    countBytes(name);
    if(array&&name==='length')continue;
    const child=copy(d.value,depth+1);
-   const childHeight=child!==null&&typeof child==='object'?metadata.get(child):0;
-   height=Math.max(height,1+childHeight);
+   const childCost=cost(child);
+   addCost(total,1+childCost.work,stringBound(name)+2+childCost.bytes);
+   total.height=Math.max(total.height,1+childCost.height);
    Object.defineProperty(target,name,{value:child,
     enumerable:d.enumerable,configurable:true,writable:true});
   }
   active.delete(value);
-  metadata.set(target,height);
-  Object.freeze(target);completed.push([target,height]);
+  Object.freeze(total);metadata.set(target,total);
+  Object.freeze(target);completed.push([target,total]);
   return target;
  }
  try{
@@ -240,8 +258,15 @@ export function snapshotEvidence230(inputs){
      Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
    return fail(invalid);
   const values=copy(inputs,0);
+  // Charge the expanded root on every invocation, even for minted aliases.
+  // A cache hit saves allocation, never the logical serialization allowance.
+  const expanded=metadata.get(values);
+  const workLimit=charge('expandedWork',expanded.work);
+  if(workLimit)return fail(workLimit);
+  const serializationLimit=charge('serializationBytes',expanded.bytes);
+  if(serializationLimit)return fail(serializationLimit);
   // Publish only after the entire argument graph succeeds; never cache caller originals.
-  if(reusable)for(const [node,height] of completed)reusable.set(node,height);
+  if(reusable)for(const [node,nodeCost] of completed)reusable.set(node,nodeCost);
   return Object.freeze({ok:true,phase:'EVIDENCE_SNAPSHOT_ONLY_HOLD',
    reason:'OWN_DATA_SNAPSHOT_NO_AUTHORITY',authorized:false,candidate:null,values});
  }catch{return fail(error);}
