@@ -10,7 +10,7 @@ const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
-const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024,expandedWork:8000000,serializationBytes:512*1024*1024});
+const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024,expandedWork:8000000,serializationBytes:512*1024*1024,runtimeBytes:128*1024*1024,runtimeCalls:65536});
 // NEO-232: conservative logical expansion per snapshot, independent of allocation.
 const MAX_EXPANDED_WORK=1000000,MAX_SERIALIZATION_BYTES=128*1024*1024;
 // NEO-227: retain a closed scope marker in descendant async contexts.
@@ -18,13 +18,14 @@ const MAX_EXPANDED_WORK=1000000,MAX_SERIALIZATION_BYTES=128*1024*1024;
 const scopeStorage=new AsyncLocalStorage();
 const ASYNC_BOUNDARY='NEO_227_ASYNC_SCOPE_BOUNDARY';
 const CLOSED_SCOPE='NEO_227_CLOSED_SCOPE';
+class SerializationBudgetError extends RangeError{}
 const charge=(kind,amount)=>{
  const activeScope=scopeStorage.getStore();
  if(!activeScope)return null;
  if(activeScope.closed)return CLOSED_SCOPE;
  if(activeScope.exhausted)return activeScope.exhausted;
  if(amount>TOTAL_LIMITS[kind]-activeScope[kind]){
-  activeScope.exhausted=kind==='expandedWork'?'NEO_232_TOTAL_EXPANDED_WORK_LIMIT':kind==='serializationBytes'?'NEO_232_TOTAL_SERIALIZATION_BYTES_LIMIT':kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':kind==='preflightFields'?'NEO_230_TOTAL_PREFLIGHT_FIELDS_LIMIT':kind==='preflightBytes'?'NEO_230_TOTAL_PREFLIGHT_BYTES_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
+  activeScope.exhausted=kind==='runtimeBytes'?'NEO_233_TOTAL_RUNTIME_BYTES_LIMIT':kind==='runtimeCalls'?'NEO_233_TOTAL_RUNTIME_CALLS_LIMIT':kind==='expandedWork'?'NEO_232_TOTAL_EXPANDED_WORK_LIMIT':kind==='serializationBytes'?'NEO_232_TOTAL_SERIALIZATION_BYTES_LIMIT':kind==='signatures'?'NEO_220_SIGNATURE_LIMIT':kind==='preflightFields'?'NEO_230_TOTAL_PREFLIGHT_FIELDS_LIMIT':kind==='preflightBytes'?'NEO_230_TOTAL_PREFLIGHT_BYTES_LIMIT':'NEO_219_TOTAL_'+kind.toUpperCase()+'_LIMIT';
   return activeScope.exhausted;
  }
  activeScope[kind]+=amount;
@@ -50,7 +51,11 @@ function executeSync(scope,work,onExhaustion){
   scope.exhausted=ASYNC_BOUNDARY;
   return onExhaustion(scope.exhausted);
  }
- const result=work();
+ let result;
+ try{result=work();}catch(error){
+  if(error instanceof SerializationBudgetError&&scope.exhausted)return onExhaustion(scope.exhausted);
+  throw error;
+ }
  if(!scope.exhausted&&unsafeResult(result))scope.exhausted=ASYNC_BOUNDARY;
  // Exhaustion is sticky across nested and root calls.
  return scope.exhausted?onExhaustion(scope.exhausted):result;
@@ -58,7 +63,7 @@ function executeSync(scope,work,onExhaustion){
 export function withHistoricalScanBudget(work,onExhaustion=fail){
  const activeScope=scopeStorage.getStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,runtimeBytes:0,runtimeCalls:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
  return scopeStorage.run(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
   finally{scope.closed=true;}
@@ -270,4 +275,55 @@ export function snapshotEvidence230(inputs){
   return Object.freeze({ok:true,phase:'EVIDENCE_SNAPSHOT_ONLY_HOLD',
    reason:'OWN_DATA_SNAPSHOT_NO_AUTHORITY',authorized:false,candidate:null,values});
  }catch{return fail(error);}
+}
+
+// NEO-233: exact UTF-8 output accounting for internally projected canonical
+// tuples, with no object hooks, replacers or implicit property reads.
+// Never memoize emitted bytes: repeated calls consume repeated budget.
+const RUNTIME_LIMIT=2*1024*1024;
+const scalarJSONStringify=JSON.stringify;
+export function serializeHistoricalTuple233(tuple){
+ const scope=scopeStorage.getStore();
+ function stop(reason){
+  if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=reason;
+  throw new SerializationBudgetError(scope?.exhausted||reason);
+ }
+ const callLimit=charge('runtimeCalls',1);
+ if(callLimit)stop(callLimit);
+ let bytes=0,work=0;
+ const parts=[],active=new WeakSet();
+ function emit(part){
+  const n=Buffer.byteLength(part,'utf8');
+  if(n>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
+  const limit=charge('runtimeBytes',n);
+  if(limit)stop(limit);
+  bytes+=n;parts.push(part);
+ }
+ function visit(value,depth){
+  if(++work>100000||depth>64)stop('NEO_233_RUNTIME_WORK_LIMIT');
+  if(value===null||typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value))){
+   emit(scalarJSONStringify(value));return;
+  }
+  if(typeof value==='string'){
+   // Every UTF-16 code unit requires at least one output byte; reject
+   // large scalars before constructing their bounded escaped representation.
+   if(value.length+2>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
+   emit(scalarJSONStringify(value));return;
+  }
+  if(!supportedNode(value)||!Array.isArray(value)||active.has(value))
+   throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+  const length=value.length;
+  if(length>100000-work)stop('NEO_233_RUNTIME_WORK_LIMIT');
+  active.add(value);emit('[');
+  for(let i=0;i<length;i++){
+   const d=Object.getOwnPropertyDescriptor(value,String(i));
+   if(!d||!Object.hasOwn(d,'value'))throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+   if(i)emit(',');
+   visit(d.value,depth+1);
+  }
+  emit(']');active.delete(value);
+ }
+ if(!supportedNode(tuple)||!Array.isArray(tuple))throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+ visit(tuple,0);
+ return parts.join('');
 }

@@ -1,4 +1,4 @@
-import {snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {serializeHistoricalTuple233,snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister205}
@@ -14,7 +14,7 @@ const sig=x=>typeof x==='string'&&/^[A-Za-z0-9+/]{86}==$/.test(x)&&
  Buffer.from(x,'base64').toString('base64')===x;
 const pos=x=>exact(x,['count','head'])&&Number.isSafeInteger(x.count)&&
  x.count>=0&&x.count<=64&&hex(x.head);
-const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+const sha=x=>createHash('sha256').update(serializeHistoricalTuple233(x)).digest('hex');
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 export const INITIAL_CHECKPOINT_WITNESS_SUCCESSION_ATTESTATION_POSITION_206=
  Object.freeze({count:0,head:'0'.repeat(64)});
@@ -49,7 +49,7 @@ export function checkpointWitnessSuccessionPrefixDigest206(prefix){
 export function checkpointWitnessSuccessionPayload206(body,custodianId){
  if(!validBody(body)||!ident(custodianId))
   throw new TypeError('INVALID_NEO_206_SIGNING_PAYLOAD');
- return Buffer.from(JSON.stringify(['PALACO-NEO-206-WITNESS-SUCCESSION-CHECKPOINT-v1',
+ return Buffer.from(serializeHistoricalTuple233(['PALACO-NEO-206-WITNESS-SUCCESSION-CHECKPOINT-v1',
   body.namespace,body.checkpointId,body.sequence,body.previousHash,
   body.registerPosition.count,body.registerPosition.head,
   body.registerHistoryDigest,body.action,custodianId]),'utf8');

@@ -1,4 +1,4 @@
-import {snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {serializeHistoricalTuple233,snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {checkpointWitnessSuccessionWitnessDigest206}
  from './cas-receipt-signer-succession-checkpoint-witness-checkpoints-206.mjs';
@@ -49,7 +49,7 @@ function roster(namespace,rows){
 export function checkpointWitnessSuccessionPayload208(body,role,signerId){
  if(!validBody(body)||!roles.includes(role)||!ident(signerId))
   throw new TypeError('INVALID_NEO_208_SIGNING_PAYLOAD');
- return Buffer.from(JSON.stringify(['PALACO-NEO-208-CHECKPOINT-WITNESS-SUCCESSION-v1',
+ return Buffer.from(serializeHistoricalTuple233(['PALACO-NEO-208-CHECKPOINT-WITNESS-SUCCESSION-v1',
   body.schema,body.namespace,body.transitionId,
   body.checkpointPosition.count,body.checkpointPosition.head,
   body.registerPosition.count,body.registerPosition.head,
