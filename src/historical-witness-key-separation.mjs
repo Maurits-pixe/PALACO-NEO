@@ -357,3 +357,32 @@ function serializeHistoricalValue(tuple,allowRecords){
  visit(tuple,0);
  return parts.join('');
 }
+
+// NEO-235: public hash/payload helpers retain their throwing API, while
+// acquiring a scope and copying inputs before any schema read or array method.
+// The callback is trusted module code, not part of the evidence.
+export function withHistoricalHelperPreflight235(inputs,work){
+ return withHistoricalScanBudget(()=>{
+  const snapshot=snapshotEvidence230(inputs);
+  if(!snapshot.ok)throw new TypeError(snapshot.reason);
+  // Arrays consumed by schema methods must be dense, with no custom fields.
+  // Records retain descriptor semantics for the historical commitment mode.
+  const seen=new WeakSet(),pending=[snapshot.values];
+  while(pending.length){
+   const node=pending.pop();
+   if(node===null||typeof node!=='object'||seen.has(node))continue;
+   seen.add(node);
+   const names=Reflect.ownKeys(node);
+   if(Array.isArray(node)){
+    if(names.length!==node.length+1)throw new TypeError('NEO_235_INVALID_HELPER_ARRAY');
+    for(let i=0;i<node.length;i++){
+     const d=Object.getOwnPropertyDescriptor(node,String(i));
+     if(!d||!d.enumerable||!Object.hasOwn(d,'value'))
+      throw new TypeError('NEO_235_INVALID_HELPER_ARRAY');
+     pending.push(d.value);
+    }
+   }else for(const name of names)pending.push(Object.getOwnPropertyDescriptor(node,name).value);
+  }
+  return work(...snapshot.values);
+ },reason=>{throw new SerializationBudgetError(reason);});
+}

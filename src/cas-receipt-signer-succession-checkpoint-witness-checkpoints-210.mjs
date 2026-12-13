@@ -1,3 +1,4 @@
+import {withHistoricalHelperPreflight235} from './historical-witness-key-separation.mjs';
 import {serializeHistoricalTuple233,snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
@@ -37,7 +38,7 @@ function validBody(b){
  pos(b.registerPosition)&&b.registerPosition.count>=1&&
  hex(b.registerHistoryDigest)&&b.action==='ATTEST_WITNESS_PROPOSAL_HISTORY_HOLD';
 }
-export function checkpointWitnessSuccessionPrefixDigest210(prefix){
+function checkpointWitnessSuccessionPrefixDigest210Internal235(prefix){
  if(!Array.isArray(prefix)||prefix.length<1||prefix.length>64||
     prefix.some(e=>!exact(e,['sequence','transitionId','head','proposedWitnessDigest'])||
      !Number.isSafeInteger(e.sequence)||!ident(e.transitionId)||
@@ -46,7 +47,7 @@ export function checkpointWitnessSuccessionPrefixDigest210(prefix){
  return sha(['PALACO-NEO-210-WITNESS-SUCCESSION-PREFIX-v1',
   prefix.map(e=>[e.sequence,e.transitionId,e.head,e.proposedWitnessDigest])]);
 }
-export function checkpointWitnessSuccessionPayload210(body,custodianId){
+function checkpointWitnessSuccessionPayload210Internal235(body,custodianId){
  if(!validBody(body)||!ident(custodianId))
   throw new TypeError('INVALID_NEO_210_SIGNING_PAYLOAD');
  return Buffer.from(serializeHistoricalTuple233(['PALACO-NEO-210-WITNESS-SUCCESSION-CHECKPOINT-v1',
@@ -54,19 +55,19 @@ export function checkpointWitnessSuccessionPayload210(body,custodianId){
   body.registerPosition.count,body.registerPosition.head,
   body.registerHistoryDigest,body.action,custodianId]),'utf8');
 }
-export function checkpointWitnessSuccessionHash210(body,attestations){
- checkpointWitnessSuccessionPayload210(body,'checkpoint-hash');
+function checkpointWitnessSuccessionHash210Internal235(body,attestations){
+ checkpointWitnessSuccessionPayload210Internal235(body,'checkpoint-hash');
  if(!Array.isArray(attestations)||attestations.length<2||attestations.length>16||
     attestations.some(a=>!exact(a,endorsementFields)||!ident(a.custodianId)||
      !sig(a.signature))||
     new Set(attestations.map(a=>a.custodianId)).size!==attestations.length)
   throw new TypeError('INVALID_NEO_210_ATTESTATIONS');
  return sha(['PALACO-NEO-210-SIGNED-CHECKPOINT-v1',
-  checkpointWitnessSuccessionPayload210(body,'checkpoint-hash').toString('base64'),
+  checkpointWitnessSuccessionPayload210Internal235(body,'checkpoint-hash').toString('base64'),
   [...attestations].sort((a,b)=>a.custodianId<b.custodianId?-1:1)
    .map(a=>[a.custodianId,a.signature])]);
 }
-export function checkpointWitnessSuccessionWitnessDigest210(namespace,roster){
+function checkpointWitnessSuccessionWitnessDigest210Internal235(namespace,roster){
  if(!ident(namespace)||!Array.isArray(roster)||roster.length<2||roster.length>16)
   throw new TypeError('INVALID_NEO_210_WITNESS_ROSTER');
  const names=new Set(),fingerprints=new Set(),rows=[];
@@ -94,12 +95,12 @@ function verifyEnvelope(entry,witnesses){
   if(!exact(a,endorsementFields)||!ident(a.custodianId)||
    !sig(a.signature)||seen.has(a.custodianId)||!witnesses.has(a.custodianId))
   return fail('NEO_210_DUPLICATE_OR_UNKNOWN_WITNESS');
-  if(!verifySignature(null,checkpointWitnessSuccessionPayload210(b,a.custodianId),
+  if(!verifySignature(null,checkpointWitnessSuccessionPayload210Internal235(b,a.custodianId),
    witnesses.get(a.custodianId),Buffer.from(a.signature,'base64')))
   return fail('NEO_210_FORGED_WITNESS_SIGNATURE');
   seen.add(a.custodianId);
  }
- if(checkpointWitnessSuccessionHash210(b,entry.attestations)!==entry.hash)
+ if(checkpointWitnessSuccessionHash210Internal235(b,entry.attestations)!==entry.hash)
   return fail('NEO_210_CHECKPOINT_HASH_MISMATCH');
  return Object.freeze({ok:true,phase:'SIGNED_ENVELOPE_ONLY_HOLD',
   reason:'SIGNATURES_AND_HASH_VERIFIED_NO_AUTHORITY',authorized:false,candidate:null});
@@ -111,7 +112,7 @@ function verifyCheckpointWitnessEnvelope210Internal(entry,roster,pin){
     entry.body.namespace!==pin.namespace)
   return fail('NEO_210_INVALID_CHECKPOINT');
  let digest;
- try{digest=checkpointWitnessSuccessionWitnessDigest210(pin.namespace,roster);}
+ try{digest=checkpointWitnessSuccessionWitnessDigest210Internal235(pin.namespace,roster);}
  catch{return fail('NEO_210_INVALID_WITNESS_ROSTER');}
  if(digest!==pin.witnessDigest)return fail('NEO_210_EXTERNAL_WITNESS_PIN_MISMATCH');
  const witnesses=new Map(roster.map(t=>[t.custodianId,key(t.publicKeyPem)]));
@@ -141,7 +142,7 @@ function verifyCheckpointWitnessSuccessionCheckpoints210Internal(
  if(witnessPin.namespace!==context.externalWitnessPin.namespace)
   return fail('NEO_210_NAMESPACE_MISMATCH');
  let rosterDigest;
- try{rosterDigest=checkpointWitnessSuccessionWitnessDigest210(
+ try{rosterDigest=checkpointWitnessSuccessionWitnessDigest210Internal235(
   witnessPin.namespace,witnessRoster);}
  catch{return fail('NEO_210_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
@@ -170,7 +171,7 @@ function verifyCheckpointWitnessSuccessionCheckpoints210Internal(
    return fail('NEO_210_NONMONOTONIC_REGISTER_POSITION');
   const at=prior.candidate.verified[b.registerPosition.count-1];
   if(b.registerPosition.head!==at.head||
-     b.registerHistoryDigest!==checkpointWitnessSuccessionPrefixDigest210(
+     b.registerHistoryDigest!==checkpointWitnessSuccessionPrefixDigest210Internal235(
       prior.candidate.verified.slice(0,b.registerPosition.count)))
    return fail('NEO_210_REGISTER_COMMITMENT_MISMATCH');
   const envelope=verifyEnvelope(entry,witnesses);
@@ -206,4 +207,20 @@ export function verifyCheckpointWitnessEnvelope210(entry,roster,pin){
   if(!snapshot.ok)return snapshot;
   return verifyCheckpointWitnessEnvelope210Internal(...snapshot.values);
  });
+}
+
+export function checkpointWitnessSuccessionPrefixDigest210(prefix){
+ return withHistoricalHelperPreflight235([prefix],checkpointWitnessSuccessionPrefixDigest210Internal235);
+}
+
+export function checkpointWitnessSuccessionPayload210(body,custodianId){
+ return withHistoricalHelperPreflight235([body,custodianId],checkpointWitnessSuccessionPayload210Internal235);
+}
+
+export function checkpointWitnessSuccessionHash210(body,attestations){
+ return withHistoricalHelperPreflight235([body,attestations],checkpointWitnessSuccessionHash210Internal235);
+}
+
+export function checkpointWitnessSuccessionWitnessDigest210(namespace,roster){
+ return withHistoricalHelperPreflight235([namespace,roster],checkpointWitnessSuccessionWitnessDigest210Internal235);
 }

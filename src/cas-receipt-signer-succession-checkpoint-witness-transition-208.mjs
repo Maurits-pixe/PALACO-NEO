@@ -1,3 +1,4 @@
+import {withHistoricalHelperPreflight235} from './historical-witness-key-separation.mjs';
 import {serializeHistoricalTuple233,snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {checkpointWitnessSuccessionWitnessDigest206}
@@ -46,7 +47,7 @@ function roster(namespace,rows){
   return {digest,keys,fingerprints};
  }catch{return null;}
 }
-export function checkpointWitnessSuccessionPayload208(body,role,signerId){
+function checkpointWitnessSuccessionPayload208Internal235(body,role,signerId){
  if(!validBody(body)||!roles.includes(role)||!ident(signerId))
   throw new TypeError('INVALID_NEO_208_SIGNING_PAYLOAD');
  return Buffer.from(serializeHistoricalTuple233(['PALACO-NEO-208-CHECKPOINT-WITNESS-SUCCESSION-v1',
@@ -139,7 +140,7 @@ function verifyCheckpointWitnessSuccession208Internal(register,context,registerF
   const id=a.role+':'+a.signerId;
   if(seen.has(id)||!expected.has(id))
    return fail('NEO_208_DUPLICATE_OR_UNKNOWN_SIGNER');
-  if(!verifySignature(null,checkpointWitnessSuccessionPayload208(
+  if(!verifySignature(null,checkpointWitnessSuccessionPayload208Internal235(
      proposal,a.role,a.signerId),expected.get(id),Buffer.from(a.signature,'base64')))
    return fail('NEO_208_FORGED_ATTESTATION');
   seen.add(id);
@@ -158,4 +159,8 @@ export function verifyCheckpointWitnessSuccession208(register,context,registerFl
   if(!snapshot.ok)return snapshot;
   return verifyCheckpointWitnessSuccession208Internal(...snapshot.values);
  });
+}
+
+export function checkpointWitnessSuccessionPayload208(body,role,signerId){
+ return withHistoricalHelperPreflight235([body,role,signerId],checkpointWitnessSuccessionPayload208Internal235);
 }

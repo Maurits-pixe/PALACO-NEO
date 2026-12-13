@@ -1,3 +1,4 @@
+import {withHistoricalHelperPreflight235} from './historical-witness-key-separation.mjs';
 import {serializeHistoricalTuple233,snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
@@ -37,7 +38,7 @@ function validBody(b){
  pos(b.registerPosition)&&b.registerPosition.count>=1&&
  hex(b.registerHistoryDigest)&&b.action==='ATTEST_WITNESS_PROPOSAL_HISTORY_HOLD';
 }
-export function checkpointWitnessSuccessionPrefixDigest206(prefix){
+function checkpointWitnessSuccessionPrefixDigest206Internal235(prefix){
  if(!Array.isArray(prefix)||prefix.length<1||prefix.length>64||
     prefix.some(e=>!exact(e,['sequence','transitionId','head','proposedWitnessDigest'])||
      !Number.isSafeInteger(e.sequence)||!ident(e.transitionId)||
@@ -46,7 +47,7 @@ export function checkpointWitnessSuccessionPrefixDigest206(prefix){
  return sha(['PALACO-NEO-206-WITNESS-SUCCESSION-PREFIX-v1',
   prefix.map(e=>[e.sequence,e.transitionId,e.head,e.proposedWitnessDigest])]);
 }
-export function checkpointWitnessSuccessionPayload206(body,custodianId){
+function checkpointWitnessSuccessionPayload206Internal235(body,custodianId){
  if(!validBody(body)||!ident(custodianId))
   throw new TypeError('INVALID_NEO_206_SIGNING_PAYLOAD');
  return Buffer.from(serializeHistoricalTuple233(['PALACO-NEO-206-WITNESS-SUCCESSION-CHECKPOINT-v1',
@@ -54,19 +55,19 @@ export function checkpointWitnessSuccessionPayload206(body,custodianId){
   body.registerPosition.count,body.registerPosition.head,
   body.registerHistoryDigest,body.action,custodianId]),'utf8');
 }
-export function checkpointWitnessSuccessionHash206(body,attestations){
- checkpointWitnessSuccessionPayload206(body,'checkpoint-hash');
+function checkpointWitnessSuccessionHash206Internal235(body,attestations){
+ checkpointWitnessSuccessionPayload206Internal235(body,'checkpoint-hash');
  if(!Array.isArray(attestations)||attestations.length<2||attestations.length>16||
     attestations.some(a=>!exact(a,endorsementFields)||!ident(a.custodianId)||
      !sig(a.signature))||
     new Set(attestations.map(a=>a.custodianId)).size!==attestations.length)
   throw new TypeError('INVALID_NEO_206_ATTESTATIONS');
  return sha(['PALACO-NEO-206-SIGNED-CHECKPOINT-v1',
-  checkpointWitnessSuccessionPayload206(body,'checkpoint-hash').toString('base64'),
+  checkpointWitnessSuccessionPayload206Internal235(body,'checkpoint-hash').toString('base64'),
   [...attestations].sort((a,b)=>a.custodianId<b.custodianId?-1:1)
    .map(a=>[a.custodianId,a.signature])]);
 }
-export function checkpointWitnessSuccessionWitnessDigest206(namespace,roster){
+function checkpointWitnessSuccessionWitnessDigest206Internal235(namespace,roster){
  if(!ident(namespace)||!Array.isArray(roster)||roster.length<2||roster.length>16)
   throw new TypeError('INVALID_NEO_206_WITNESS_ROSTER');
  const names=new Set(),fingerprints=new Set(),rows=[];
@@ -106,7 +107,7 @@ function verifyCheckpointWitnessSuccessionCheckpoints206Internal(
  if(witnessPin.namespace!==context.externalWitnessPin.namespace)
   return fail('NEO_206_NAMESPACE_MISMATCH');
  let rosterDigest;
- try{rosterDigest=checkpointWitnessSuccessionWitnessDigest206(
+ try{rosterDigest=checkpointWitnessSuccessionWitnessDigest206Internal235(
   witnessPin.namespace,witnessRoster);}
  catch{return fail('NEO_206_INVALID_WITNESS_ROSTER');}
  if(rosterDigest!==witnessPin.witnessDigest)
@@ -135,7 +136,7 @@ function verifyCheckpointWitnessSuccessionCheckpoints206Internal(
    return fail('NEO_206_NONMONOTONIC_REGISTER_POSITION');
   const at=prior.candidate.verified[b.registerPosition.count-1];
   if(b.registerPosition.head!==at.head||
-     b.registerHistoryDigest!==checkpointWitnessSuccessionPrefixDigest206(
+     b.registerHistoryDigest!==checkpointWitnessSuccessionPrefixDigest206Internal235(
       prior.candidate.verified.slice(0,b.registerPosition.count)))
    return fail('NEO_206_REGISTER_COMMITMENT_MISMATCH');
   if(entry.attestations.length!==witnesses.size)
@@ -145,12 +146,12 @@ function verifyCheckpointWitnessSuccessionCheckpoints206Internal(
    if(!exact(a,endorsementFields)||!ident(a.custodianId)||
       !sig(a.signature)||seen.has(a.custodianId)||!witnesses.has(a.custodianId))
     return fail('NEO_206_DUPLICATE_OR_UNKNOWN_WITNESS');
-   if(!verifySignature(null,checkpointWitnessSuccessionPayload206(b,a.custodianId),
+   if(!verifySignature(null,checkpointWitnessSuccessionPayload206Internal235(b,a.custodianId),
       witnesses.get(a.custodianId),Buffer.from(a.signature,'base64')))
     return fail('NEO_206_FORGED_WITNESS_SIGNATURE');
    seen.add(a.custodianId);
   }
-  if(checkpointWitnessSuccessionHash206(b,entry.attestations)!==entry.hash)
+  if(checkpointWitnessSuccessionHash206Internal235(b,entry.attestations)!==entry.hash)
    return fail('NEO_206_CHECKPOINT_HASH_MISMATCH');
   previousHash=entry.hash;lastCount=b.registerPosition.count;
   ids.add(b.checkpointId);
@@ -175,4 +176,20 @@ export function verifyCheckpointWitnessSuccessionCheckpoints206(register,context
   if(!snapshot.ok)return snapshot;
   return verifyCheckpointWitnessSuccessionCheckpoints206Internal(...snapshot.values);
  });
+}
+
+export function checkpointWitnessSuccessionPrefixDigest206(prefix){
+ return withHistoricalHelperPreflight235([prefix],checkpointWitnessSuccessionPrefixDigest206Internal235);
+}
+
+export function checkpointWitnessSuccessionPayload206(body,custodianId){
+ return withHistoricalHelperPreflight235([body,custodianId],checkpointWitnessSuccessionPayload206Internal235);
+}
+
+export function checkpointWitnessSuccessionHash206(body,attestations){
+ return withHistoricalHelperPreflight235([body,attestations],checkpointWitnessSuccessionHash206Internal235);
+}
+
+export function checkpointWitnessSuccessionWitnessDigest206(namespace,roster){
+ return withHistoricalHelperPreflight235([namespace,roster],checkpointWitnessSuccessionWitnessDigest206Internal235);
 }

@@ -1,3 +1,4 @@
+import {withHistoricalHelperPreflight235} from './historical-witness-key-separation.mjs';
 import {serializeHistoricalRecord234,snapshotEvidence230,withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccession208}
@@ -35,7 +36,7 @@ function fingerprint(pem){
   return createHash('sha256').update(k.export({type:'spki',format:'der'})).digest('hex');
  }catch{return null;}
 }
-export function checkpointWitnessSuccessionProposalEntryHash209(sequence,previousHash,
+function checkpointWitnessSuccessionProposalEntryHash209Internal235(sequence,previousHash,
  proposal,newRoster,attestations,reviewers){
  if(!Number.isSafeInteger(sequence)||sequence<1||sequence>64||
     !hex(previousHash)||!exact(proposal,proposalFields)||
@@ -123,7 +124,7 @@ function verifyCheckpointWitnessSuccessionProposalRegister209Internal(
     'NEO_209_DUPLICATE_SIGNED_WITNESS_PROPOSAL':
     'NEO_209_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
   let committed;
-  try{committed=checkpointWitnessSuccessionProposalEntryHash209(
+  try{committed=checkpointWitnessSuccessionProposalEntryHash209Internal235(
    entry.sequence,entry.previousHash,entry.proposal,entry.newRoster,
    entry.attestations,entry.reviewers);}
   catch{return fail('NEO_209_INVALID_ENTRY_COMMITMENT');}
@@ -152,4 +153,8 @@ export function verifyCheckpointWitnessSuccessionProposalRegister209(entries,con
   if(!snapshot.ok)return snapshot;
   return verifyCheckpointWitnessSuccessionProposalRegister209Internal(...snapshot.values);
  });
+}
+
+export function checkpointWitnessSuccessionProposalEntryHash209(sequence,previousHash,proposal,newRoster,attestations,reviewers){
+ return withHistoricalHelperPreflight235([sequence,previousHash,proposal,newRoster,attestations,reviewers],checkpointWitnessSuccessionProposalEntryHash209Internal235);
 }
