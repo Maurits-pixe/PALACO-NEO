@@ -1,3 +1,4 @@
+import {runtimeIntegrity236,runtimeDenial236} from './runtime-intrinsic-integrity-236.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {types} from 'node:util';
 import {createHash,createPublicKey,verify as nativeVerify} from 'node:crypto';
@@ -7,7 +8,7 @@ import {createHash,createPublicKey,verify as nativeVerify} from 'node:crypto';
 const MAX_FIELDS=100000;
 const MAX_KEY_PARSES=2048;
 const MAX_KEY_BYTES=8*1024*1024;
-const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
+const fail=reason=>capturedFreeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
 const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024,expandedWork:8000000,serializationBytes:512*1024*1024,runtimeBytes:128*1024*1024,runtimeCalls:65536});
@@ -18,6 +19,15 @@ const MAX_EXPANDED_WORK=1000000,MAX_SERIALIZATION_BYTES=128*1024*1024;
 const scopeStorage=new AsyncLocalStorage();
 const ASYNC_BOUNDARY='NEO_227_ASYNC_SCOPE_BOUNDARY';
 const CLOSED_SCOPE='NEO_227_CLOSED_SCOPE';
+const RUNTIME_CHANGED='NEO_236_RUNTIME_INTRINSIC_CHANGED';
+const capturedGetStore=AsyncLocalStorage.prototype.getStore.bind(scopeStorage);
+const capturedFreeze=Object.freeze;
+function runtimeGate236(){
+ if(runtimeIntegrity236())return true;
+ const scope=capturedGetStore();
+ if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=RUNTIME_CHANGED;
+ return false;
+}
 class SerializationBudgetError extends RangeError{}
 const charge=(kind,amount)=>{
  const activeScope=scopeStorage.getStore();
@@ -56,11 +66,13 @@ function executeSync(scope,work,onExhaustion){
   if(error instanceof SerializationBudgetError&&scope.exhausted)return onExhaustion(scope.exhausted);
   throw error;
  }
+ if(!runtimeGate236())return onExhaustion(scope.exhausted||RUNTIME_CHANGED);
  if(!scope.exhausted&&unsafeResult(result))scope.exhausted=ASYNC_BOUNDARY;
  // Exhaustion is sticky across nested and root calls.
  return scope.exhausted?onExhaustion(scope.exhausted):result;
 }
 export function withHistoricalScanBudget(work,onExhaustion=fail){
+ if(!runtimeGate236())return onExhaustion(RUNTIME_CHANGED);
  const activeScope=scopeStorage.getStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
  const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,runtimeBytes:0,runtimeCalls:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
@@ -94,6 +106,7 @@ function supportedNode(node,allowArray=true){
  );
 }
 export function scanHistoricalWitnessKeys(version,witnessRoster,context,register){
+ if(!runtimeGate236())return runtimeDenial236();
  if(!Number.isSafeInteger(version)||(version!==72&&version!==78&&(version<82||version>210||(version-82)%4!==0)))return fail('NEO_214_UNSUPPORTED_SCAN_VERSION');
  const scanLimit=charge('scans',1);
  if(scanLimit)return fail(scanLimit);
@@ -175,6 +188,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
 // Count attempts, not successes. No native verification after exhaustion.
 // This wrapper is for synchronous verification calls only.
 export function verifyBudgetedHistoricalSignature(algorithm,data,key,signature){
+ if(!runtimeGate236())return false;
  if(charge('signatures',1))return false;
  return nativeVerify(algorithm,data,key,signature);
 }
@@ -182,6 +196,7 @@ export function verifyBudgetedHistoricalSignature(algorithm,data,key,signature){
 // NEO-230: snapshot the selected public verification arguments before any
 // schema reads or upstream calls. No authority is inferred from this copy.
 export function snapshotEvidence230(inputs){
+ if(!runtimeGate236())return runtimeDenial236();
  const invalid='NEO_230_INVALID_EVIDENCE_GRAPH';
  const limit=charge('preflightFields',0);
  if(limit)return fail(limit);
@@ -291,6 +306,7 @@ export function serializeHistoricalRecord234(value){
  return serializeHistoricalValue(value,true);
 }
 function serializeHistoricalValue(tuple,allowRecords){
+ if(!runtimeGate236())throw new SerializationBudgetError(RUNTIME_CHANGED);
  const scope=scopeStorage.getStore();
  function stop(reason){
   if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=reason;
