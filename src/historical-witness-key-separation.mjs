@@ -56,7 +56,7 @@ function executeSync(scope,work,onExhaustion){
 export function withHistoricalScanBudget(work,onExhaustion=fail){
  const activeScope=scopeStorage.getStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,exhausted:null,closed:false};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
  return scopeStorage.run(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
   finally{scope.closed=true;}
@@ -178,7 +178,8 @@ export function snapshotEvidence230(inputs){
  const invalid='NEO_230_INVALID_EVIDENCE_GRAPH';
  const limit=charge('preflightFields',0);
  if(limit)return fail(limit);
- const copies=new WeakMap(),active=new WeakSet();
+ const copies=new WeakMap(),active=new WeakSet(),metadata=new WeakMap(),completed=[];
+ const reusable=scopeStorage.getStore()?.snapshotNodes;
  let fields=0,bytes=0,error=invalid;
  const reject=reason=>{error=reason;throw new Error(reason);};
  function countBytes(value){
@@ -194,7 +195,17 @@ export function snapshotEvidence230(inputs){
   if(value===null||typeof value==='undefined'||typeof value==='boolean'||typeof value==='number')return value;
   if(!supportedNode(value))reject(invalid);
   if(active.has(value))reject('NEO_230_CYCLIC_EVIDENCE');
-  if(copies.has(value))return copies.get(value);
+  const prior=reusable?.get(value);
+  if(prior!==undefined){
+   if(depth+prior>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
+   metadata.set(value,prior);
+   return value;
+  }
+  if(copies.has(value)){
+   const existing=copies.get(value),height=metadata.get(existing);
+   if(depth+height>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
+   return existing;
+  }
   const array=Array.isArray(value);
   if(array&&value.length>100000)reject('NEO_230_PREFLIGHT_ARRAY_LIMIT');
   const keys=Reflect.ownKeys(value);
@@ -204,17 +215,23 @@ export function snapshotEvidence230(inputs){
   fields+=keys.length;
   const target=array?new Array(value.length):Object.create(Object.getPrototypeOf(value));
   copies.set(value,target);active.add(value);
+  let height=0;
   for(const name of keys){
    if(typeof name!=='string')reject(invalid);
    const d=Object.getOwnPropertyDescriptor(value,name);
    if(!d||!Object.hasOwn(d,'value'))reject(invalid);
    countBytes(name);
    if(array&&name==='length')continue;
-   Object.defineProperty(target,name,{value:copy(d.value,depth+1),
+   const child=copy(d.value,depth+1);
+   const childHeight=child!==null&&typeof child==='object'?metadata.get(child):0;
+   height=Math.max(height,1+childHeight);
+   Object.defineProperty(target,name,{value:child,
     enumerable:d.enumerable,configurable:true,writable:true});
   }
   active.delete(value);
-  return Object.freeze(target);
+  metadata.set(target,height);
+  Object.freeze(target);completed.push([target,height]);
+  return target;
  }
  try{
   if(!supportedNode(inputs)||!Array.isArray(inputs))return fail(invalid);
@@ -223,6 +240,8 @@ export function snapshotEvidence230(inputs){
      Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
    return fail(invalid);
   const values=copy(inputs,0);
+  // Publish only after the entire argument graph succeeds; never cache caller originals.
+  if(reusable)for(const [node,height] of completed)reusable.set(node,height);
   return Object.freeze({ok:true,phase:'EVIDENCE_SNAPSHOT_ONLY_HOLD',
    reason:'OWN_DATA_SNAPSHOT_NO_AUTHORITY',authorized:false,candidate:null,values});
  }catch{return fail(error);}

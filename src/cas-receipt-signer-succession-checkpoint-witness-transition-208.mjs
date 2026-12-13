@@ -1,4 +1,4 @@
-import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {checkpointWitnessSuccessionWitnessDigest206}
  from './cas-receipt-signer-succession-checkpoint-witness-checkpoints-206.mjs';
@@ -153,5 +153,9 @@ function verifyCheckpointWitnessSuccession208Internal(register,context,registerF
 }
 
 export function verifyCheckpointWitnessSuccession208(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers,trustedReviewers){
- return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccession208Internal(register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers,trustedReviewers));
+ return withHistoricalScanBudget(()=>{
+  const snapshot=snapshotEvidence230([register,context,registerFloor,checkpoints,witnessSnapshots,externalWitnessPin,checkpointFloor,proposal,newRoster,attestations,reviewers,trustedReviewers]);
+  if(!snapshot.ok)return snapshot;
+  return verifyCheckpointWitnessSuccession208Internal(...snapshot.values);
+ });
 }

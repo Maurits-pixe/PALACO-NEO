@@ -103,7 +103,10 @@ const denial={ok:false,phase:'HOLD',reason:'NEO_220_SIGNATURE_LIMIT',authorized:
 for(const [entry,path,name,sig] of entries){
  test('NEO-222 '+name+' scoped entry wiring',()=>{
   const source=readFileSync(new URL('../src/'+path+'.mjs',import.meta.url),'utf8');
-  assert.ok(source.includes('return withHistoricalScanBudget(()=>'+name+'Internal('));
+  if(name==='verifyCheckpointWitnessSuccessionProposalRegister209'){
+   assert.ok(source.includes('return withHistoricalScanBudget(()=>{\n  const snapshot=snapshotEvidence230('));
+   assert.ok(source.includes('if(!snapshot.ok)return snapshot;\n  return '+name+'Internal(...snapshot.values);'));
+  }else assert.ok(source.includes('return withHistoricalScanBudget(()=>'+name+'Internal('));
   if(sig){
    assert.match(source,/verifyBudgetedHistoricalSignature as (?:edVerify|verifySignature)/);
    assert.doesNotMatch(source,/verify as (?:edVerify|verifySignature)\} from 'node:crypto'/);

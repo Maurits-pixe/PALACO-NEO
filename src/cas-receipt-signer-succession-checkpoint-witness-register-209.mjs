@@ -1,4 +1,4 @@
-import {withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
+import {snapshotEvidence230,withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccession208}
  from './cas-receipt-signer-succession-checkpoint-witness-transition-208.mjs';
@@ -147,5 +147,9 @@ function verifyCheckpointWitnessSuccessionProposalRegister209Internal(
 }
 
 export function verifyCheckpointWitnessSuccessionProposalRegister209(entries,context,externalFloor){
- return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccessionProposalRegister209Internal(entries,context,externalFloor));
+ return withHistoricalScanBudget(()=>{
+  const snapshot=snapshotEvidence230([entries,context,externalFloor]);
+  if(!snapshot.ok)return snapshot;
+  return verifyCheckpointWitnessSuccessionProposalRegister209Internal(...snapshot.values);
+ });
 }

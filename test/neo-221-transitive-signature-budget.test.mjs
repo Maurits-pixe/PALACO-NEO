@@ -75,7 +75,10 @@ for(const [v,transition,path,name] of layers){
   const source=readFileSync(new URL('../src/'+path+'.mjs',import.meta.url),'utf8');
   assert.match(source,/verifyBudgetedHistoricalSignature as (?:edVerify|verifySignature)/);
   assert.doesNotMatch(source,/verify as (?:edVerify|verifySignature)\} from 'node:crypto'/);
-  assert.ok(source.includes('return withHistoricalScanBudget(()=>'+name+'Internal('));
+  if(name==='verifyCheckpointWitnessSuccession208'){
+   assert.ok(source.includes('return withHistoricalScanBudget(()=>{\n  const snapshot=snapshotEvidence230('));
+   assert.ok(source.includes('if(!snapshot.ok)return snapshot;\n  return '+name+'Internal(...snapshot.values);'));
+  }else assert.ok(source.includes('return withHistoricalScanBudget(()=>'+name+'Internal('));
   const result=transition();
   assert.equal(result.ok,false);assert.equal(result.authorized,false);assert.equal(result.candidate,null);
  });

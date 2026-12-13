@@ -1,4 +1,4 @@
-import {withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
+import {snapshotEvidence230,withHistoricalScanBudget,verifyBudgetedHistoricalSignature as verifySignature} from './historical-witness-key-separation.mjs';
 import {scanHistoricalWitnessKeys} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccessionProposalRegister205}
@@ -170,5 +170,9 @@ function verifyCheckpointWitnessSuccessionCheckpoints206Internal(
 }
 
 export function verifyCheckpointWitnessSuccessionCheckpoints206(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor){
- return withHistoricalScanBudget(()=>verifyCheckpointWitnessSuccessionCheckpoints206Internal(register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor));
+ return withHistoricalScanBudget(()=>{
+  const snapshot=snapshotEvidence230([register,context,registerFloor,checkpoints,witnessRoster,witnessPin,checkpointFloor]);
+  if(!snapshot.ok)return snapshot;
+  return verifyCheckpointWitnessSuccessionCheckpoints206Internal(...snapshot.values);
+ });
 }
