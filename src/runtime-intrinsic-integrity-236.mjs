@@ -2,25 +2,40 @@
 // Trust starts at module initialization; this is not a sandbox or attestation.
 import {types} from 'node:util';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import crypto,{Hash} from 'node:crypto';
 const desc=Object.getOwnPropertyDescriptor,proto=Object.getPrototypeOf;
 const own=Object.hasOwn,freeze=Object.freeze;
 const root=globalThis;
+const arrayIteratorPrototype=proto([][Symbol.iterator]());
+const mapIteratorPrototype=proto(new Map().entries());
+const setIteratorPrototype=proto(new Set().values());
 const tracked=[
- [root,['Object','Array','Reflect','JSON','Map','Set','WeakMap','WeakSet','Number','String','Math','Buffer','TypeError','RangeError','Error']],
+ [root,['Object','Array','Reflect','JSON','Map','Set','WeakMap','WeakSet','Number','String','Math','Buffer','TypeError','RangeError','Error','Function','RegExp','Symbol']],
  [Object,['getOwnPropertyDescriptor','getPrototypeOf','hasOwn','freeze','create','defineProperty','keys']],
  [Reflect,['ownKeys']],
  [JSON,['stringify']],
- [Array,['isArray']],
+ [Array,['isArray','prototype',Symbol.species]],
+ [Function.prototype,['call','apply','bind',Symbol.hasInstance]],
+ [Object,['prototype']],
+ [RegExp,['prototype']],
+ [Map,['prototype']], [Set,['prototype']],
+ [WeakMap,['prototype']], [WeakSet,['prototype']],
+ [Array.prototype,['filter','find','reduce','entries','keys','values','indexOf','concat','flatMap','at']],
+ [arrayIteratorPrototype,['next']],
+ [mapIteratorPrototype,['next']],
+ [setIteratorPrototype,['next']],
  [Array.prototype,['push','pop','join','map','some','sort','slice','every','includes','constructor',Symbol.iterator,Symbol.species,'toJSON']],
  [Object.prototype,['constructor','toJSON']],
- [Map.prototype,['get','set','has','delete']],
- [Set.prototype,['add','has','delete']],
+ [Map.prototype,['get','set','has','delete','entries','keys','values',Symbol.iterator,'size']],
+ [Set.prototype,['add','has','delete','entries','keys','values',Symbol.iterator,'size']],
  [WeakMap.prototype,['get','set','has','delete']],
  [WeakSet.prototype,['add','has','delete']],
  [Number,['isFinite','isSafeInteger']],
- [String.prototype,['padStart','repeat']],
+ [String.prototype,['padStart','repeat','startsWith','endsWith','includes','slice','split','trim','charCodeAt',Symbol.iterator]],
  [Math,['max']],
- [Buffer,['byteLength','from']],
+ [Buffer,['byteLength','from','isBuffer','prototype']],
+ [crypto,['createHash','createPublicKey','verify']],
+ [Hash.prototype,['update','digest']],
  [Buffer.prototype,['toString']],
  [RegExp.prototype,['test','exec']],
  [AsyncLocalStorage.prototype,['getStore','run']],

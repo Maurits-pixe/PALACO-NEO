@@ -22,15 +22,25 @@ const CLOSED_SCOPE='NEO_227_CLOSED_SCOPE';
 const RUNTIME_CHANGED='NEO_236_RUNTIME_INTRINSIC_CHANGED';
 const capturedGetStore=AsyncLocalStorage.prototype.getStore.bind(scopeStorage);
 const capturedFreeze=Object.freeze;
+// NEO-237: security-critical references are captured before processing evidence.
+const capturedDesc=Object.getOwnPropertyDescriptor,capturedProto=Object.getPrototypeOf;
+const capturedOwn=Object.hasOwn,capturedCreate=Object.create,capturedDefine=Object.defineProperty;
+const capturedOwnKeys=Reflect.ownKeys,capturedIsArray=Array.isArray;
+const capturedByteLength=Buffer.byteLength,capturedVerify=nativeVerify;
+const capturedHash=createHash,capturedPublicKey=createPublicKey;
+const capturedRun=AsyncLocalStorage.prototype.run.bind(scopeStorage);
 function runtimeGate236(){
  if(runtimeIntegrity236())return true;
- const scope=capturedGetStore();
- if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=RUNTIME_CHANGED;
+ // A damaged async-context implementation must not turn a denial into success.
+ try{
+  const scope=capturedGetStore();
+  if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=RUNTIME_CHANGED;
+ }catch{/* the caller still receives a denial */}
  return false;
 }
 class SerializationBudgetError extends RangeError{}
 const charge=(kind,amount)=>{
- const activeScope=scopeStorage.getStore();
+ const activeScope=capturedGetStore();
  if(!activeScope)return null;
  if(activeScope.closed)return CLOSED_SCOPE;
  if(activeScope.exhausted)return activeScope.exhausted;
@@ -48,9 +58,9 @@ function unsafeResult(value){
  let node=value;
  for(let depth=0;node!==null;depth++){
   if(depth>=16||types.isProxy(node))return true;
-  const d=Object.getOwnPropertyDescriptor(node,'then');
-  if(d)return !Object.hasOwn(d,'value')||typeof d.value==='function';
-  node=Object.getPrototypeOf(node);
+  const d=capturedDesc(node,'then');
+  if(d)return !capturedOwn(d,'value')||typeof d.value==='function';
+  node=capturedProto(node);
  }
  return false;
 }
@@ -63,20 +73,27 @@ function executeSync(scope,work,onExhaustion){
  }
  let result;
  try{result=work();}catch(error){
+  if(!runtimeGate236()){
+   if(!scope.exhausted)scope.exhausted=RUNTIME_CHANGED;
+   return onExhaustion(scope.exhausted);
+  }
   if(error instanceof SerializationBudgetError&&scope.exhausted)return onExhaustion(scope.exhausted);
   throw error;
  }
- if(!runtimeGate236())return onExhaustion(scope.exhausted||RUNTIME_CHANGED);
+ if(!runtimeGate236()){
+  if(!scope.exhausted)scope.exhausted=RUNTIME_CHANGED;
+  return onExhaustion(scope.exhausted);
+ }
  if(!scope.exhausted&&unsafeResult(result))scope.exhausted=ASYNC_BOUNDARY;
  // Exhaustion is sticky across nested and root calls.
  return scope.exhausted?onExhaustion(scope.exhausted):result;
 }
 export function withHistoricalScanBudget(work,onExhaustion=fail){
  if(!runtimeGate236())return onExhaustion(RUNTIME_CHANGED);
- const activeScope=scopeStorage.getStore();
+ const activeScope=capturedGetStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
  const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,runtimeBytes:0,runtimeCalls:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
- return scopeStorage.run(scope,()=>{
+ return capturedRun(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
   finally{scope.closed=true;}
  });
@@ -84,17 +101,17 @@ export function withHistoricalScanBudget(work,onExhaustion=fail){
 function fingerprint(pem){
  if(typeof pem!=='string'||pem.length<1||pem.length>8192)return null;
  try{
-  const k=createPublicKey(pem);
+  const k=capturedPublicKey(pem);
   if(k.asymmetricKeyType!=='ed25519')return null;
-  return createHash('sha256').update(k.export({type:'spki',format:'der'})).digest('hex');
+  return capturedHash('sha256').update(k.export({type:'spki',format:'der'})).digest('hex');
  }catch{return null;}
 }
 // NEO-229: own-data records and arrays only. Internal-slot containers
 // cannot be made transparent merely by replacing their prototype.
 function supportedNode(node,allowArray=true){
  if(node===null||typeof node!=='object'||types.isProxy(node))return false;
- const proto=Object.getPrototypeOf(node);
- if(Array.isArray(node))return allowArray&&proto===Array.prototype;
+ const proto=capturedProto(node);
+ if(capturedIsArray(node))return allowArray&&proto===Array.prototype;
  if(proto!==Object.prototype&&proto!==null)return false;
  return !(
   types.isMap(node)||types.isSet(node)||types.isWeakMap(node)||types.isWeakSet(node)||
@@ -122,7 +139,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
  function readKey(pem,invalidReason){
   if(typeof pem!=='string'||pem.length<1||pem.length>8192)
    return {error:invalidReason};
-  const bytes=Buffer.byteLength(pem,'utf8');
+  const bytes=capturedByteLength(pem,'utf8');
   if(bytes>MAX_KEY_BYTES-keyBytes)return {error:'NEO_218_KEY_BYTES_LIMIT'};
   const bytesLimit=charge('bytes',bytes);
   if(bytesLimit)return {error:bytesLimit};
@@ -141,17 +158,17 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
  }
  try{
   // Accepted base prototypes must not supply inherited key identities.
-  if(Object.getPrototypeOf(Array.prototype)!==Object.prototype||
-     Object.getOwnPropertyDescriptor(Object.prototype,'publicKeyPem')||
-     Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
+  if(capturedProto(Array.prototype)!==Object.prototype||
+     capturedDesc(Object.prototype,'publicKeyPem')||
+     capturedDesc(Array.prototype,'publicKeyPem'))
    return fail(reason('INVALID_UPSTREAM_CONTEXT'));
-  if(!supportedNode(witnessRoster)||!Array.isArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
+  if(!supportedNode(witnessRoster)||!capturedIsArray(witnessRoster)||witnessRoster.length<2||witnessRoster.length>16)
    return fail(reason(rosterError));
   for(let i=0;i<witnessRoster.length;i++){
-   const row=Object.getOwnPropertyDescriptor(witnessRoster,String(i));
-   const d=row&&Object.hasOwn(row,'value')&&row.value!==null&&
-    supportedNode(row.value,false)&&Object.getOwnPropertyDescriptor(row.value,'publicKeyPem');
-   if(!d||!Object.hasOwn(d,'value'))return fail(reason(rosterError));
+   const row=capturedDesc(witnessRoster,String(i));
+   const d=row&&capturedOwn(row,'value')&&row.value!==null&&
+    supportedNode(row.value,false)&&capturedDesc(row.value,'publicKeyPem');
+   if(!d||!capturedOwn(d,'value'))return fail(reason(rosterError));
    const parsed=readKey(d.value,reason(rosterError));
    if(parsed.error)return fail(parsed.error);
    if(witnessFps.has(parsed.fp))return fail(reason(rosterError));
@@ -163,15 +180,15 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
    if(node===null||typeof node!=='object'||seen.has(node))continue;
    if(!supportedNode(node))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
    seen.add(node);
-   const fields=Reflect.ownKeys(node);
+   const fields=capturedOwnKeys(node);
    if(fields.length>MAX_FIELDS-visited)
     return fail(version===210?'NEO_213_HISTORY_SCAN_LIMIT':reason('HISTORY_SCAN_LIMIT'));
    const fieldLimit=charge('fields',fields.length);
    if(fieldLimit)return fail(fieldLimit);
    visited+=fields.length;
    for(const name of fields){
-    const d=Object.getOwnPropertyDescriptor(node,name);
-    if(!d||!Object.hasOwn(d,'value'))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
+    const d=capturedDesc(node,name);
+    if(!d||!capturedOwn(d,'value'))return fail(reason('INVALID_UPSTREAM_CONTEXT'));
     const value=d.value;
     if(name==='publicKeyPem'){
      const parsed=readKey(value,reason(invalidKeyError));
@@ -190,7 +207,7 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
 export function verifyBudgetedHistoricalSignature(algorithm,data,key,signature){
  if(!runtimeGate236())return false;
  if(charge('signatures',1))return false;
- return nativeVerify(algorithm,data,key,signature);
+ return capturedVerify(algorithm,data,key,signature);
 }
 
 // NEO-230: snapshot the selected public verification arguments before any
@@ -201,11 +218,11 @@ export function snapshotEvidence230(inputs){
  const limit=charge('preflightFields',0);
  if(limit)return fail(limit);
  const copies=new WeakMap(),active=new WeakSet(),metadata=new WeakMap(),completed=[];
- const reusable=scopeStorage.getStore()?.snapshotNodes;
+ const reusable=capturedGetStore()?.snapshotNodes;
  let fields=0,bytes=0,error=invalid;
  const reject=reason=>{error=reason;throw new Error(reason);};
  function countBytes(value){
-  const n=Buffer.byteLength(value,'utf8');
+  const n=capturedByteLength(value,'utf8');
   if(n>16*1024*1024-bytes)reject('NEO_230_PREFLIGHT_BYTES_LIMIT');
   const exhausted=charge('preflightBytes',n);
   if(exhausted)reject(exhausted);
@@ -242,28 +259,28 @@ export function snapshotEvidence230(inputs){
    if(depth+priorCost.height>512)reject('NEO_230_PREFLIGHT_DEPTH_LIMIT');
    return existing;
   }
-  const array=Array.isArray(value);
+  const array=capturedIsArray(value);
   if(array&&value.length>100000)reject('NEO_230_PREFLIGHT_ARRAY_LIMIT');
-  const keys=Reflect.ownKeys(value);
+  const keys=capturedOwnKeys(value);
   if(keys.length>100000-fields)reject('NEO_230_PREFLIGHT_FIELDS_LIMIT');
   const exhausted=charge('preflightFields',keys.length);
   if(exhausted)reject(exhausted);
   fields+=keys.length;
-  const target=array?new Array(value.length):Object.create(Object.getPrototypeOf(value));
+  const target=array?new Array(value.length):capturedCreate(capturedProto(value));
   copies.set(value,target);active.add(value);
   const total={height:0,work:1,bytes:2};
   if(array)addCost(total,value.length,5*value.length);
   for(const name of keys){
    if(typeof name!=='string')reject(invalid);
-   const d=Object.getOwnPropertyDescriptor(value,name);
-   if(!d||!Object.hasOwn(d,'value'))reject(invalid);
+   const d=capturedDesc(value,name);
+   if(!d||!capturedOwn(d,'value'))reject(invalid);
    countBytes(name);
    if(array&&name==='length')continue;
    const child=copy(d.value,depth+1);
    const childCost=cost(child);
    addCost(total,1+childCost.work,stringBound(name)+2+childCost.bytes);
    total.height=Math.max(total.height,1+childCost.height);
-   Object.defineProperty(target,name,{value:child,
+   capturedDefine(target,name,{value:child,
     enumerable:d.enumerable,configurable:true,writable:true});
   }
   active.delete(value);
@@ -272,10 +289,10 @@ export function snapshotEvidence230(inputs){
   return target;
  }
  try{
-  if(!supportedNode(inputs)||!Array.isArray(inputs))return fail(invalid);
-  if(Object.getPrototypeOf(Array.prototype)!==Object.prototype||
-     Object.getOwnPropertyDescriptor(Object.prototype,'publicKeyPem')||
-     Object.getOwnPropertyDescriptor(Array.prototype,'publicKeyPem'))
+  if(!supportedNode(inputs)||!capturedIsArray(inputs))return fail(invalid);
+  if(capturedProto(Array.prototype)!==Object.prototype||
+     capturedDesc(Object.prototype,'publicKeyPem')||
+     capturedDesc(Array.prototype,'publicKeyPem'))
    return fail(invalid);
   const values=copy(inputs,0);
   // Charge the expanded root on every invocation, even for minted aliases.
@@ -307,7 +324,7 @@ export function serializeHistoricalRecord234(value){
 }
 function serializeHistoricalValue(tuple,allowRecords){
  if(!runtimeGate236())throw new SerializationBudgetError(RUNTIME_CHANGED);
- const scope=scopeStorage.getStore();
+ const scope=capturedGetStore();
  function stop(reason){
   if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=reason;
   throw new SerializationBudgetError(scope?.exhausted||reason);
@@ -318,7 +335,7 @@ function serializeHistoricalValue(tuple,allowRecords){
  const parts=[],active=new WeakSet();
  const invalid=()=>new TypeError(allowRecords?'NEO_234_INVALID_CANONICAL_RECORD':'NEO_233_INVALID_CANONICAL_TUPLE');
  function emit(part){
-  const n=Buffer.byteLength(part,'utf8');
+  const n=capturedByteLength(part,'utf8');
   if(n>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
   const limit=charge('runtimeBytes',n);
   if(limit)stop(limit);
@@ -336,16 +353,16 @@ function serializeHistoricalValue(tuple,allowRecords){
    emit(scalarJSONStringify(value));return;
   }
   if(!supportedNode(value)||active.has(value))throw invalid();
-  if(!Array.isArray(value)){
+  if(!capturedIsArray(value)){
    if(!allowRecords)throw invalid();
-   const keys=Reflect.ownKeys(value);
+   const keys=capturedOwnKeys(value);
    if(keys.length>100000-work)stop('NEO_233_RUNTIME_WORK_LIMIT');
    active.add(value);emit('{');
    for(let i=0;i<keys.length;i++){
     const name=keys[i];
     if(typeof name!=='string'||name==='toJSON')throw invalid();
-    const d=Object.getOwnPropertyDescriptor(value,name);
-    if(!d||!d.enumerable||!Object.hasOwn(d,'value'))throw invalid();
+    const d=capturedDesc(value,name);
+    if(!d||!d.enumerable||!capturedOwn(d,'value'))throw invalid();
     if(++work>100000)stop('NEO_233_RUNTIME_WORK_LIMIT');
     if(i)emit(',');
     if(name.length+2>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
@@ -357,19 +374,19 @@ function serializeHistoricalValue(tuple,allowRecords){
   if(length>100000-work)stop('NEO_233_RUNTIME_WORK_LIMIT');
   if(allowRecords){
    // Strict record mode rejects extra array properties, including hidden hooks.
-   const own=Reflect.ownKeys(value);
+   const own=capturedOwnKeys(value);
    if(own.length!==length+1)throw invalid();
   }
   active.add(value);emit('[');
   for(let i=0;i<length;i++){
-   const d=Object.getOwnPropertyDescriptor(value,String(i));
-   if(!d||!Object.hasOwn(d,'value')||(allowRecords&&!d.enumerable))throw invalid();
+   const d=capturedDesc(value,String(i));
+   if(!d||!capturedOwn(d,'value')||(allowRecords&&!d.enumerable))throw invalid();
    if(i)emit(',');
    visit(d.value,depth+1);
   }
   emit(']');active.delete(value);
  }
- if(!supportedNode(tuple)||(!allowRecords&&!Array.isArray(tuple)))throw invalid();
+ if(!supportedNode(tuple)||(!allowRecords&&!capturedIsArray(tuple)))throw invalid();
  visit(tuple,0);
  return parts.join('');
 }
@@ -388,16 +405,16 @@ export function withHistoricalHelperPreflight235(inputs,work){
    const node=pending.pop();
    if(node===null||typeof node!=='object'||seen.has(node))continue;
    seen.add(node);
-   const names=Reflect.ownKeys(node);
-   if(Array.isArray(node)){
+   const names=capturedOwnKeys(node);
+   if(capturedIsArray(node)){
     if(names.length!==node.length+1)throw new TypeError('NEO_235_INVALID_HELPER_ARRAY');
     for(let i=0;i<node.length;i++){
-     const d=Object.getOwnPropertyDescriptor(node,String(i));
-     if(!d||!d.enumerable||!Object.hasOwn(d,'value'))
+     const d=capturedDesc(node,String(i));
+     if(!d||!d.enumerable||!capturedOwn(d,'value'))
       throw new TypeError('NEO_235_INVALID_HELPER_ARRAY');
      pending.push(d.value);
     }
-   }else for(const name of names)pending.push(Object.getOwnPropertyDescriptor(node,name).value);
+   }else for(const name of names)pending.push(capturedDesc(node,name).value);
   }
   return work(...snapshot.values);
  },reason=>{throw new SerializationBudgetError(reason);});
