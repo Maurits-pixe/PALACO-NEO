@@ -283,6 +283,14 @@ export function snapshotEvidence230(inputs){
 const RUNTIME_LIMIT=2*1024*1024;
 const scalarJSONStringify=JSON.stringify;
 export function serializeHistoricalTuple233(tuple){
+ return serializeHistoricalValue(tuple,false);
+}
+// NEO-234: preserve ECMAScript own-string property order, not alphabetical
+// order. This retains the historical JSON wire format for admitted records.
+export function serializeHistoricalRecord234(value){
+ return serializeHistoricalValue(value,true);
+}
+function serializeHistoricalValue(tuple,allowRecords){
  const scope=scopeStorage.getStore();
  function stop(reason){
   if(scope&&!scope.closed&&!scope.exhausted)scope.exhausted=reason;
@@ -292,6 +300,7 @@ export function serializeHistoricalTuple233(tuple){
  if(callLimit)stop(callLimit);
  let bytes=0,work=0;
  const parts=[],active=new WeakSet();
+ const invalid=()=>new TypeError(allowRecords?'NEO_234_INVALID_CANONICAL_RECORD':'NEO_233_INVALID_CANONICAL_TUPLE');
  function emit(part){
   const n=Buffer.byteLength(part,'utf8');
   if(n>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
@@ -310,20 +319,41 @@ export function serializeHistoricalTuple233(tuple){
    if(value.length+2>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
    emit(scalarJSONStringify(value));return;
   }
-  if(!supportedNode(value)||!Array.isArray(value)||active.has(value))
-   throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+  if(!supportedNode(value)||active.has(value))throw invalid();
+  if(!Array.isArray(value)){
+   if(!allowRecords)throw invalid();
+   const keys=Reflect.ownKeys(value);
+   if(keys.length>100000-work)stop('NEO_233_RUNTIME_WORK_LIMIT');
+   active.add(value);emit('{');
+   for(let i=0;i<keys.length;i++){
+    const name=keys[i];
+    if(typeof name!=='string'||name==='toJSON')throw invalid();
+    const d=Object.getOwnPropertyDescriptor(value,name);
+    if(!d||!d.enumerable||!Object.hasOwn(d,'value'))throw invalid();
+    if(++work>100000)stop('NEO_233_RUNTIME_WORK_LIMIT');
+    if(i)emit(',');
+    if(name.length+2>RUNTIME_LIMIT-bytes)stop('NEO_233_RUNTIME_BYTES_LIMIT');
+    emit(scalarJSONStringify(name));emit(':');visit(d.value,depth+1);
+   }
+   emit('}');active.delete(value);return;
+  }
   const length=value.length;
   if(length>100000-work)stop('NEO_233_RUNTIME_WORK_LIMIT');
+  if(allowRecords){
+   // Strict record mode rejects extra array properties, including hidden hooks.
+   const own=Reflect.ownKeys(value);
+   if(own.length!==length+1)throw invalid();
+  }
   active.add(value);emit('[');
   for(let i=0;i<length;i++){
    const d=Object.getOwnPropertyDescriptor(value,String(i));
-   if(!d||!Object.hasOwn(d,'value'))throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+   if(!d||!Object.hasOwn(d,'value')||(allowRecords&&!d.enumerable))throw invalid();
    if(i)emit(',');
    visit(d.value,depth+1);
   }
   emit(']');active.delete(value);
  }
- if(!supportedNode(tuple)||!Array.isArray(tuple))throw new TypeError('NEO_233_INVALID_CANONICAL_TUPLE');
+ if(!supportedNode(tuple)||(!allowRecords&&!Array.isArray(tuple)))throw invalid();
  visit(tuple,0);
  return parts.join('');
 }

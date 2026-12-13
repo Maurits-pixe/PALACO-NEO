@@ -1,4 +1,4 @@
-import {snapshotEvidence230,withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
+import {serializeHistoricalRecord234,snapshotEvidence230,withHistoricalScanBudget} from './historical-witness-key-separation.mjs';
 import {createHash,createPublicKey} from 'node:crypto';
 import {verifyCheckpointWitnessSuccession208}
  from './cas-receipt-signer-succession-checkpoint-witness-transition-208.mjs';
@@ -16,7 +16,7 @@ const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
 const pos=x=>exact(x,['count','head'])&&Number.isSafeInteger(x.count)&&
  x.count>=0&&x.count<=64&&hex(x.head);
 const fail=reason=>Object.freeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
-const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+const sha=x=>createHash('sha256').update(serializeHistoricalRecord234(x)).digest('hex');
 const fields=['sequence','previousHash','proposal','newRoster','attestations','reviewers','hash'];
 const attFields=['role','signerId','signature'];
 const reviewFields=['reviewerId','role','publicKeyPem','status'];
