@@ -515,3 +515,63 @@ test('NEO-253 full historical capacity staircase distinguishes explicit resource
   denied(replay254(a),'NEO_103_UNAPPROVED_WITNESS_ROSTER_CHANGE');
   const l=layer254(102),r=run253(l);hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(l.cp.hash));
  });
+
+
+// NEO-255: complementary custody anchor and aggregate budget assurance.
+import {withHistoricalScanBudget as scope255,scanHistoricalWitnessKeys as scan255,verifyBudgetedHistoricalSignature as budgetVerify255} from '../src/historical-witness-key-separation.mjs';
+const replacement255=pair('replacement-custody-255');
+const aggregate255=/^NEO_(?:219_TOTAL_(?:SCANS|FIELDS|PARSES|BYTES)_LIMIT|220_SIGNATURE_LIMIT|230_TOTAL_PREFLIGHT_(?:FIELDS|BYTES)_LIMIT|232_TOTAL_(?:EXPANDED_WORK|SERIALIZATION_BYTES)_LIMIT|233_TOTAL_RUNTIME_(?:BYTES|CALLS)_LIMIT)$/;
+function replace255(){
+ const f=fixture247(),e=f.e,oldLedgerFloor=pos(e.hash),oldCheckpointFloor=structuredClone(f.floor);
+ e.custodianTrust=roster082(replacement255);
+ e.independentCustodyPin={namespace,custodianKeysDigest:sha(['PALACO-NEO-076-INDEPENDENT-CONFLICT-CUSTODIANS-v1',namespace,rows(replacement255)])};
+ e.attestations=replacement255.map(k=>({custodianId:k.id,signature:signed(k,p76(e.body,k.id))}));
+ e.hash=sha(['PALACO-NEO-077-INDEPENDENT-CONFLICT-CUSTODY-LEDGER-v1',e.sequence,e.previousHash,e.body,[e.first.hash,e.second.hash].sort(),replacement255.map(k=>[k.id,k.fp,'ACTIVE']).sort((a,b)=>cmp(a[0],b[0])),e.attestations.map(a=>[a.custodianId,a.signature]).sort((a,b)=>cmp(a[0],b[0])),namespace,e.independentCustodyPin.custodianKeysDigest]);
+ const b=f.cp.body;b.ledgerPosition=pos(e.hash);b.ledgerConflictDigest=sha(['PALACO-NEO-078-COVERED-CONFLICT-PREFIX-v1',[[e.body.conflictDigest,e.hash]]]);
+ f.cp.attestations=checkpointSigners.map(k=>({custodianId:k.id,signature:signed(k,p78(b,k.id))}));
+ f.cp.hash=h78(b,f.cp.attestations);
+ return {f,oldLedgerFloor,oldCheckpointFloor};
+}
+const checkpoint255=(f,ledgerFloor,checkpointFloor)=>C78.verifyConflictCustodyCheckpoints([f.e],f.context,ledgerFloor,[f.cp],f.roster,f.pin,checkpointFloor);
+test('NEO-255 fully reissued custody and checkpoint commitments cannot replace original ledger floor',()=>{
+ const {f,oldLedgerFloor}=replace255();assert.notEqual(f.e.hash,oldLedgerFloor.head);
+ denied(checkpoint255(f,oldLedgerFloor,genesis),'NEO_077_NEO_077_EXTERNAL_LEDGER_FORK');
+});
+test('NEO-255 original external checkpoint floor independently rejects fully reissued history',()=>{
+ const {f,oldCheckpointFloor}=replace255();assert.notEqual(f.cp.hash,oldCheckpointFloor.head);
+ denied(checkpoint255(f,genesis,oldCheckpointFloor),'NEO_078_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-255 reissued test evidence without either old floor remains HOLD only',()=>{
+ const {f}=replace255(),r=checkpoint255(f,genesis,genesis);hold(r);assert.deepEqual(r.candidate.position,pos(f.cp.hash));
+});
+test('NEO-255 exact cumulative 128 scan boundary remains sticky across nested scopes',()=>{
+ const roster=roster082(checkpointSigners),result=scope255(()=>{
+  for(let i=0;i<128;i++)hold(scope255(()=>scan255(78,roster,{},[])));
+  denied(scan255(78,roster,{},[]),'NEO_219_TOTAL_SCANS_LIMIT');
+  let entered=false;
+  denied(scope255(()=>{entered=true;return {ok:true};}),'NEO_219_TOTAL_SCANS_LIMIT');
+  assert.equal(entered,false);
+  const k=checkpointSigners[0],msg=Buffer.from('neo255-budget');
+  assert.equal(budgetVerify255(null,msg,k.publicKey,sign(null,msg,k.privateKey)),false);
+  return {ok:true,authorized:false,candidate:null};
+ });
+ denied(result,'NEO_219_TOTAL_SCANS_LIMIT');hold(scope255(()=>scan255(78,roster,{},[])));
+});
+test('NEO-255 repeated actual 079 replay consumes one aggregate budget, new independent scope recovers',t=>{
+ const f=fixture247(),start=performance.now();let accepted=0,terminal=null;
+ const result=scope255(()=>{
+  for(let i=0;i<129;i++){
+   const r=h79(f);
+   if(!r.ok){terminal=r;break;}
+   hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(f.cp.hash));accepted++;
+  }
+  assert.ok(accepted>0&&accepted<=128);assert.ok(terminal);
+  assert.match(terminal.reason,aggregate255);assert.equal(terminal.authorized,false);assert.equal(terminal.candidate,null);
+  denied(h79(f),terminal.reason);
+  return terminal;
+ });
+ assert.ok(terminal);denied(result,terminal.reason);
+ const elapsedMs=performance.now()-start;
+ const fresh=h79(f);hold(fresh);assert.deepEqual(fresh.candidate.checkpointPosition,pos(f.cp.hash));
+ t.diagnostic('NEO255_SHARED_REPLAY_BUDGET '+JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,accepted,reason:result.reason,elapsedMs,freshScopeAccepted:true}));
+});
