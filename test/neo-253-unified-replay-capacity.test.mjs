@@ -464,3 +464,54 @@ test('NEO-253 full historical capacity staircase distinguishes explicit resource
  t.diagnostic('NEO253_FULL_REPLAY_CAPACITY '+JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,results}));
  assert.deepEqual(unexpected,[],'unexpected verification failures (not accepted as capacity results)');
 });
+// NEO-254: strengthen the unified compiler audit without duplicating its fixture.
+ const layer254=v=>compiled253.layers.find(l=>l.v===v);
+ const freshArgs254=()=>structuredClone(args253(layer254(102)));
+ const replay254=a=>histories253[102](...a);
+ test('NEO-254 every generalized active and proposed key is distinct from historical foundation identities',()=>{
+  const baseKeys=[...custodians.flat(),...review,...oldWitness,...newWitness,...rival,...custody,...checkpointSigners,...next80,...witness82,...next84,...signer86,...next88,...witness90,...next92,...witness94,...next96,...witness98].map(k=>k.fp);
+  assert.equal(new Set(baseKeys).size,baseKeys.length);
+  const fresh=compiled253.fingerprints;
+  assert.equal(new Set([...baseKeys,...fresh]).size,baseKeys.length+fresh.length);
+ });
+ test('NEO-254 every modern reviewer pin is a separate copy of the historical trust',()=>{
+  const pins=[];
+  for(const l of compiled253.layers){
+   if(!l.entry||l.v+3<133)continue;
+   const pin=l.nextContext.trustedReviewers;
+   assert.deepEqual(pin,reviewers);assert.notEqual(pin,l.entry.reviewers);
+   for(let i=0;i<pin.length;i++)assert.notEqual(pin[i],l.entry.reviewers[i]);
+   pins.push(pin);
+  }
+  assert.equal(pins.length,20);assert.equal(new Set(pins).size,pins.length);
+ });
+ test('NEO-254 every generalized checkpoint preserves exact independent floor and predecessor roster',()=>{
+  for(const l of compiled253.layers){
+   assert.deepEqual(l.floor,pos(l.entries[0].hash));
+   assert.deepEqual(l.cp.body.registerPosition,l.floor);
+   if(!l.entry)continue;
+   assert.deepEqual(l.nextContext.registerFloor,l.floor);
+   assert.deepEqual(l.nextContext.checkpointFloor,pos(l.cp.hash));
+   assert.deepEqual(l.nextContext.externalWitnessPin,l.pin);
+   assert.deepEqual(l.nextContext.witnessSnapshots,[l.roster]);
+   assert.deepEqual(l.entry.proposal.previousWitnessDigest,l.pin.witnessDigest);
+  }
+ });
+ test('NEO-254 first additional continuity layer rejects forged checkpoint signature',()=>{
+  const a=freshArgs254();a[3][0].attestations[0].signature=Buffer.alloc(64).toString('base64');
+  denied(replay254(a),'NEO_102_NEO_102_FORGED_WITNESS_SIGNATURE');
+ });
+ test('NEO-254 first additional continuity layer rejects independent checkpoint floor fork',()=>{
+  const a=freshArgs254();a[6].head=zero;
+  denied(replay254(a),'NEO_102_NEO_102_EXTERNAL_CHECKPOINT_FORK');
+ });
+ test('NEO-254 first additional continuity layer rechecks original signed successor',()=>{
+  const a=freshArgs254();a[0][0].attestations[0].signature=Buffer.alloc(64).toString('base64');
+  const r=replay254(a);assert.equal(r.ok,false);assert.equal(r.authorized,false);assert.equal(r.candidate,null);
+  assert.match(r.reason,/NEO_100_FORGED_ATTESTATION$/);
+ });
+ test('NEO-254 rejected independent input does not poison original fixture or next verification scope',()=>{
+  const a=freshArgs254();a[5].witnessDigest=zero;
+  denied(replay254(a),'NEO_103_UNAPPROVED_WITNESS_ROSTER_CHANGE');
+  const l=layer254(102),r=run253(l);hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(l.cp.hash));
+ });
