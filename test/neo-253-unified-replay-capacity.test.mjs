@@ -635,3 +635,57 @@ test('NEO-257 explicit 132 pin rejects valid replacement endorsement without cha
 test('NEO-257 modern 135 continuity positively verifies the first explicit reviewer register',()=>{
  const l=layer254(134),r=run253(l);hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(l.cp.hash));
 });
+
+// NEO-258: mandatory terminal acceptance and independently signed tampering.
+const terminal258=()=>structuredClone(args253(layer254(210)));
+const replay258=a=>H211.verifyHistoricalCheckpointWitnessSuccessionWitnesses211(...a);
+function signTerminal258(a,group){
+ const cp=a[3][0],b=cp.body;
+ cp.attestations=group.map(k=>({custodianId:k.id,signature:signed(k,p253(210,b,k.id))}));
+ cp.hash=sha(['PALACO-NEO-210-SIGNED-CHECKPOINT-v1',p253(210,b,'checkpoint-hash').toString('base64'),cp.attestations.map(x=>[x.custodianId,x.signature]).sort((a,b)=>cmp(a[0],b[0]))]);
+ for(const [i,s] of cp.attestations.entries())assert.equal(verify(null,p253(210,b,s.custodianId),group[i].publicKey,Buffer.from(s.signature,'base64')),true);
+}
+test('NEO-258 terminal 211 full positive replay is mandatory, not a budget-denial substitute',()=>{
+ const a=terminal258(),r=replay258(a);hold(r);
+ assert.deepEqual(r.candidate.checkpointPosition,a[6]);assert.deepEqual(r.candidate.registerPosition,a[2]);
+ assert.equal(r.candidate.witnessDigest,a[5].witnessDigest);assert.ok(Object.isFrozen(r.candidate));
+});
+test('NEO-258 terminal 211 rejects re-signed checkpoint with altered historical register commitment',()=>{
+ const a=terminal258(),group=layer254(210).old;
+ a[3][0].body.registerHistoryDigest=zero;signTerminal258(a,group);
+ hold(C210.verifyCheckpointWitnessEnvelope210(a[3][0],a[4][0],a[5]));
+ denied(replay258(a),'NEO_210_NEO_210_REGISTER_COMMITMENT_MISMATCH');
+});
+test('NEO-258 terminal 211 rejects valid replacement witness roster against original pin',()=>{
+ const a=terminal258(),group=pair('replacement-terminal-258');
+ a[4][0]=roster082(group);signTerminal258(a,group);
+ denied(replay258(a),'NEO_211_UNAPPROVED_WITNESS_ROSTER_CHANGE');
+});
+test('NEO-258 terminal 211 rejects valid replacement witness history against original checkpoint floor even with changed pin',()=>{
+ const a=terminal258(),group=pair('replacement-terminal-258');
+ a[4][0]=roster082(group);a[5].witnessDigest=root253(210,group);signTerminal258(a,group);
+ hold(C210.verifyCheckpointWitnessEnvelope210(a[3][0],a[4][0],a[5]));
+ denied(replay258(a),'NEO_210_NEO_210_EXTERNAL_CHECKPOINT_FORK');
+});
+test('NEO-258 terminal 211 independently rejects original register floor fork',()=>{
+ const a=terminal258();a[2].head=zero;
+ denied(replay258(a),'NEO_210_NEO_209_NEO_209_EXTERNAL_REGISTER_FORK');
+});
+test('NEO-258 terminal 211 repeated full replay shares a finite budget and fresh scope recovers',t=>{
+ const a=terminal258(),start=performance.now();let accepted=0,terminal=null;
+ const result=scope255(()=>{
+  for(let i=0;i<129;i++){
+   const r=replay258(a);
+   if(!r.ok){terminal=r;break;}
+   hold(r);assert.deepEqual(r.candidate.checkpointPosition,a[6]);accepted++;
+  }
+  assert.ok(accepted>0&&accepted<=128);assert.ok(terminal);
+  assert.equal(terminal.authorized,false);assert.equal(terminal.candidate,null);
+  assert.match(terminal.reason,budget253);
+  return terminal;
+ });
+ assert.match(result.reason,aggregate255);denied(result,result.reason);
+ assert.ok(terminal.reason.endsWith(result.reason));
+ const fresh=replay258(a);hold(fresh);assert.deepEqual(fresh.candidate.checkpointPosition,a[6]);
+ t.diagnostic('NEO258_TERMINAL_SHARED_BUDGET '+JSON.stringify({node:process.version,accepted,reason:result.reason,elapsedMs:performance.now()-start,freshScopeAccepted:true}));
+});
