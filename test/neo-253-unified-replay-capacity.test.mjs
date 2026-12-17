@@ -450,7 +450,7 @@ test('NEO-253 terminal 210 signed envelope remains evidence only',()=>{
 });
 test('NEO-253 full historical capacity staircase distinguishes explicit resource denial from other failure',t=>{
  const results=[],unexpected=[];
- for(const v of [98,102,110,130,134,150,170,190,210]){
+ for(const v of [98,102,110,126,130,134,150,170,190,210]){
   const l=compiled253.layers.find(x=>x.v===v),start=performance.now(),r=run253(l),ms=performance.now()-start;
   const result={version:v+1,generations:(v-94)/4+1,ms,ok:r.ok,reason:r.reason};
   results.push(result);t.diagnostic('NEO253_REPLAY_STEP '+JSON.stringify(result));
@@ -566,12 +566,30 @@ test('NEO-255 repeated actual 079 replay consumes one aggregate budget, new inde
    hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(f.cp.hash));accepted++;
   }
   assert.ok(accepted>0&&accepted<=128);assert.ok(terminal);
-  assert.match(terminal.reason,aggregate255);assert.equal(terminal.authorized,false);assert.equal(terminal.candidate,null);
+  assert.match(terminal.reason,/^NEO_078_NEO_/);
+  assert.match(terminal.reason.slice('NEO_078_'.length),aggregate255);assert.equal(terminal.authorized,false);assert.equal(terminal.candidate,null);
   denied(h79(f),terminal.reason);
   return terminal;
  });
- assert.ok(terminal);denied(result,terminal.reason);
+ assert.ok(terminal);denied(result,terminal.reason.slice('NEO_078_'.length));
  const elapsedMs=performance.now()-start;
  const fresh=h79(f);hold(fresh);assert.deepEqual(fresh.candidate.checkpointPosition,pos(f.cp.hash));
  t.diagnostic('NEO255_SHARED_REPLAY_BUDGET '+JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,accepted,reason:result.reason,elapsedMs,freshScopeAccepted:true}));
+});
+
+// NEO-256: verify the exact historical NEO-128 reviewer boundary.
+function args256(){
+ const l=layer254(126),e=l.entry;
+ return structuredClone([...args253(l),e.proposal,e.newRoster,e.attestations,e.reviewers]);
+}
+test('NEO-256 NEO-128 resolves the original NEO-071 reviewers through exactly twelve links',()=>{
+ const a=args256();let ancestor=a[1];
+ for(let i=0;i<12;i++){assert.ok(ancestor.upstream);ancestor=ancestor.upstream;}
+ assert.deepEqual(ancestor.historyTrust.reviewerTrust,reviewers);
+ const r=T128.verifyCheckpointWitnessSuccession128(...a);hold(r);
+ assert.equal(r.candidate.proposedWitnessDigest,a[7].proposedWitnessDigest);
+});
+test('NEO-256 NEO-128 denies a replacement reviewer after authentic upstream replay',()=>{
+ const a=args256();a[10][0].publicKeyPem=rival96[0].pem;
+ denied(T128.verifyCheckpointWitnessSuccession128(...a),'NEO_128_REVIEWER_PIN_MISMATCH');
 });

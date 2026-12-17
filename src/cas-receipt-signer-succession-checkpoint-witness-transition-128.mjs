@@ -83,7 +83,10 @@ function verifyCheckpointWitnessSuccession128Internal(register,context,registerF
     proposal.registerPosition.count!==c.registerPosition.count||
     proposal.registerPosition.head!==c.registerPosition.head)
   return fail('NEO_128_INDEPENDENT_ANCHOR_MISMATCH');
- const trustedReviewers=context?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.historyTrust?.reviewerTrust;
+ // NEO-256: NEO-125 context reaches the authenticated NEO-071 roster
+ // through exactly twelve upstream links (NEO-124 used eleven).
+ // No fallback to caller-selected reviewers or arbitrary ancestor search.
+ const trustedReviewers=context?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.upstream?.historyTrust?.reviewerTrust;
  if(!Array.isArray(trustedReviewers)||trustedReviewers.length!==2)
   return fail('NEO_128_MISSING_PINNED_REVIEWERS');
  const reviewKeys=new Map(),reviewFps=new Set();
