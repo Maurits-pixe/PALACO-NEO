@@ -593,3 +593,45 @@ test('NEO-256 NEO-128 denies a replacement reviewer after authentic upstream rep
  const a=args256();a[10][0].publicKeyPem=rival96[0].pem;
  denied(T128.verifyCheckpointWitnessSuccession128(...a),'NEO_128_REVIEWER_PIN_MISMATCH');
 });
+
+
+// NEO-257: independently signed reviewer substitution across the legacy/explicit boundary.
+const replacement257=pair('replacement-reviewer-257')[0];
+function transitionArgs257(v){
+ const l=layer254(v-2),e=l.entry;
+ const a=structuredClone([...args253(l),e.proposal,e.newRoster,e.attestations,e.reviewers]);
+ if(v>=132)a.push(structuredClone(l.nextContext.trustedReviewers));
+ return a;
+}
+function replaceOwner257(a,v){
+ const owner=a[10].find(r=>r.role==='OWNER');
+ const endorsement=a[9].find(r=>r.role==='OWNER');
+ owner.publicKeyPem=replacement257.pem;
+ const payload=tr253(v,a[7],'OWNER',owner.reviewerId);
+ endorsement.signature=signed(replacement257,payload);
+ assert.equal(verify(null,payload,replacement257.publicKey,Buffer.from(endorsement.signature,'base64')),true);
+}
+test('NEO-257 legacy 128 rejects cryptographically valid replacement reviewer endorsement',()=>{
+ const a=transitionArgs257(128);replaceOwner257(a,128);
+ denied(T128.verifyCheckpointWitnessSuccession128(...a),'NEO_128_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-257 nonempty register 129 and continuity 131 positively replay repaired historical trust',()=>{
+ const l=layer254(126),e=l.entry;
+ const r=R129.verifyCheckpointWitnessSuccessionProposalRegister129([e],l.nextContext,pos(e.hash));
+ hold(r);assert.deepEqual(r.candidate.position,pos(e.hash));
+ const next=layer254(130),h=run253(next);hold(h);assert.deepEqual(h.candidate.checkpointPosition,pos(next.cp.hash));
+});
+test('NEO-257 explicit 132 reviewer pin verifies after the repaired legacy transition',()=>{
+ const a=transitionArgs257(132);
+ assert.deepEqual(a[10],a[11]);assert.notEqual(a[10],a[11]);
+ const r=T132.verifyCheckpointWitnessSuccession132(...a);hold(r);
+ assert.equal(r.candidate.proposedWitnessDigest,a[7].proposedWitnessDigest);
+});
+test('NEO-257 explicit 132 pin rejects valid replacement endorsement without changing pinned trust',()=>{
+ const a=transitionArgs257(132),pin=structuredClone(a[11]);
+ replaceOwner257(a,132);assert.deepEqual(a[11],pin);
+ denied(T132.verifyCheckpointWitnessSuccession132(...a),'NEO_132_REVIEWER_PIN_MISMATCH');
+});
+test('NEO-257 modern 135 continuity positively verifies the first explicit reviewer register',()=>{
+ const l=layer254(134),r=run253(l);hold(r);assert.deepEqual(r.candidate.checkpointPosition,pos(l.cp.hash));
+});
