@@ -689,3 +689,72 @@ test('NEO-258 terminal 211 repeated full replay shares a finite budget and fresh
  const fresh=replay258(a);hold(fresh);assert.deepEqual(fresh.candidate.checkpointPosition,a[6]);
  t.diagnostic('NEO258_TERMINAL_SHARED_BUDGET '+JSON.stringify({node:process.version,accepted,reason:result.reason,elapsedMs:performance.now()-start,freshScopeAccepted:true}));
 });
+
+// NEO-259: exercise maximum terminal quorum and two signed competing register rows.
+const quorum259=Array.from({length:17},(_,i)=>identity('terminal-quorum-259-'+String(i+1).padStart(2,'0')));
+function wide259(n=16){
+ const a=terminal258(),group=quorum259.slice(0,n);
+ a[4][0]=roster082(group);
+ a[5].witnessDigest=root253(210,group);
+ signTerminal258(a,group);
+ a[6]=pos(a[3][0].hash);
+ return a;
+}
+test('NEO-259 full terminal replay accepts all sixteen independently signed witnesses under HOLD',t=>{
+ const a=wide259(),start=performance.now(),r=replay258(a);
+ hold(r);assert.equal(a[3][0].attestations.length,16);
+ assert.deepEqual(r.candidate.checkpointPosition,a[6]);assert.deepEqual(r.candidate.registerPosition,a[2]);
+ assert.equal(r.candidate.witnessDigest,a[5].witnessDigest);
+ t.diagnostic('NEO259_MAXIMUM_QUORUM '+JSON.stringify({node:process.version,witnesses:16,elapsedMs:performance.now()-start,authorized:r.authorized}));
+});
+test('NEO-259 sixteen-witness roster and signature order cannot change the accepted commitments',()=>{
+ const a=wide259();a[4][0].reverse();a[3][0].attestations.reverse();
+ assert.equal(C210.checkpointWitnessSuccessionWitnessDigest210(namespace,a[4][0]),a[5].witnessDigest);
+ assert.equal(C210.checkpointWitnessSuccessionHash210(a[3][0].body,a[3][0].attestations),a[6].head);
+ const r=replay258(a);hold(r);assert.deepEqual(r.candidate.checkpointPosition,a[6]);
+});
+test('NEO-259 one missing signature from sixteen witnesses denies full replay',()=>{
+ const a=wide259();a[3][0].attestations.pop();
+ denied(replay258(a),'NEO_211_CHECKPOINT_WITNESS_QUORUM_MISMATCH');
+});
+test('NEO-259 forged final endorsement denies full sixteen-witness replay',()=>{
+ const a=wide259();a[3][0].attestations.at(-1).signature=Buffer.alloc(64).toString('base64');
+ denied(replay258(a),'NEO_210_NEO_210_FORGED_WITNESS_SIGNATURE');
+});
+test('NEO-259 seventeen independently signed witnesses exceed the constitutional roster limit',()=>{
+ const a=wide259(17);
+ denied(replay258(a),'NEO_211_INVALID_HISTORICAL_WITNESS_ROSTER');
+});
+test('NEO-259 sixteen distinct IDs cannot conceal a duplicate witness key',()=>{
+ const a=wide259();
+ a[4][0][15].publicKeyPem=a[4][0][0].publicKeyPem;
+ denied(replay258(a),'NEO_211_INVALID_HISTORICAL_WITNESS_ROSTER');
+});
+function alternative209259(group,id){
+ const l=layer254(206),first=structuredClone(l.entry);
+ const proposal=structuredClone(first.proposal);
+ proposal.transitionId=id;proposal.proposedWitnessDigest=root253(206,group);
+ const attestations=signedRoles(l.old,group,'OLD_CHECKPOINT_WITNESS','NEW_CHECKPOINT_WITNESS',(b,role,keyId)=>tr253(208,b,role,keyId),proposal);
+ const e={sequence:2,previousHash:first.hash,proposal,newRoster:roster082(group),attestations,reviewers:structuredClone(reviewers)};
+ e.hash=sha(['PALACO-NEO-209-CHECKPOINT-WITNESS-SUCCESSION-PROPOSAL-REGISTER-v1',e.sequence,e.previousHash,proposal,proposal.proposedWitnessDigest,attRows(attestations),reviewRows()]);
+ // Check the independently generated second commitment and all signatures.
+ assert.equal(R209.checkpointWitnessSuccessionProposalEntryHash209(e.sequence,e.previousHash,e.proposal,e.newRoster,e.attestations,e.reviewers),e.hash);
+ for(const a of attestations){
+  const k=[...l.old,...group,...review].find(k=>k.id===a.signerId);
+  assert.equal(verify(null,tr253(208,proposal,a.role,a.signerId),k.publicKey,Buffer.from(a.signature,'base64')),true);
+ }
+ const args=transitionArgs257(208);args.splice(7,4,e.proposal,e.newRoster,e.attestations,e.reviewers);
+ const check=T208.verifyCheckpointWitnessSuccession208(...args);hold(check);
+ assert.equal(check.candidate.proposedWitnessDigest,proposal.proposedWitnessDigest);
+ return {entries:[first,e],context:structuredClone(l.nextContext),floor:pos(first.hash)};
+}
+test('NEO-259 two individually valid signed proposals for the same scope and target are denied',()=>{
+ const l=layer254(206),group=l.keys.filter(k=>l.entry.newRoster.some(r=>r.custodianId===k.id));
+ const {entries,context,floor}=alternative209259(group,'transition-259-repeated-target');
+ denied(R209.verifyCheckpointWitnessSuccessionProposalRegister209(entries,context,floor),'NEO_209_DUPLICATE_SIGNED_WITNESS_PROPOSAL');
+});
+test('NEO-259 two individually valid signed proposals for the same scope and different targets are quarantined',()=>{
+ const {entries,context,floor}=alternative209259(pair('alternative-target-259'),'transition-259-competing-target');
+ denied(R209.verifyCheckpointWitnessSuccessionProposalRegister209(entries,context,floor),'NEO_209_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
+ const fresh=replay258(terminal258());hold(fresh);
+});
