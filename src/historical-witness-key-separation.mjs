@@ -11,6 +11,9 @@ const MAX_KEY_BYTES=8*1024*1024;
 const fail=reason=>capturedFreeze({ok:false,phase:'HOLD',reason,authorized:false,candidate:null});
 // NEO-219: one synchronous verification scope; nested verifiers share counters.
 // The scope tracks scanner work only, never evidence validity or authority.
+// NEO-260: a bounded scope-local cache stores only successful exact-PEM fingerprints.
+// Logical parse charges stay identical; the cache never stores decisions or KeyObjects.
+const MAX_SCOPE_FINGERPRINTS=256;
 const TOTAL_LIMITS=Object.freeze({scans:128,fields:1000000,parses:16384,bytes:64*1024*1024,signatures:8192,preflightFields:200000,preflightBytes:32*1024*1024,expandedWork:8000000,serializationBytes:512*1024*1024,runtimeBytes:128*1024*1024,runtimeCalls:65536});
 // NEO-232: conservative logical expansion per snapshot, independent of allocation.
 const MAX_EXPANDED_WORK=1000000,MAX_SERIALIZATION_BYTES=128*1024*1024;
@@ -92,10 +95,10 @@ export function withHistoricalScanBudget(work,onExhaustion=fail){
  if(!runtimeGate236())return onExhaustion(RUNTIME_CHANGED);
  const activeScope=capturedGetStore();
  if(activeScope)return executeSync(activeScope,work,onExhaustion);
- const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,runtimeBytes:0,runtimeCalls:0,snapshotNodes:new WeakMap(),exhausted:null,closed:false};
+ const scope={scans:0,fields:0,parses:0,bytes:0,signatures:0,preflightFields:0,preflightBytes:0,expandedWork:0,serializationBytes:0,runtimeBytes:0,runtimeCalls:0,snapshotNodes:new WeakMap(),keyFingerprints:new Map(),exhausted:null,closed:false};
  return capturedRun(scope,()=>{
   try{return executeSync(scope,work,onExhaustion);}
-  finally{scope.closed=true;}
+  finally{scope.closed=true;scope.keyFingerprints=null;}
  });
 }
 function fingerprint(pem){
@@ -134,8 +137,10 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
  const witnessFps=new Set(),seen=new WeakSet(),checkedKeys=new Map();
  const pending=[context,register];
  let visited=0,keyParses=0,keyBytes=0;
- // Charge every encountered key field, including cache hits. Parse only once
- // per exact input within this invocation; never reuse state across calls.
+ // Charge every encountered key field, including cache hits. Charge the logical
+ // parse on each invocation's first encounter; reuse only a pure fingerprint
+ // within the same active scope. No authorization or key-separation result is cached.
+ const scopeFingerprints=capturedGetStore()?.keyFingerprints;
  function readKey(pem,invalidReason){
   if(typeof pem!=='string'||pem.length<1||pem.length>8192)
    return {error:invalidReason};
@@ -150,8 +155,13 @@ export function scanHistoricalWitnessKeys(version,witnessRoster,context,register
    const parseLimit=charge('parses',1);
    if(parseLimit)return {error:parseLimit};
    keyParses++;
-   fp=fingerprint(pem);
-   if(!fp)return {error:invalidReason};
+   fp=scopeFingerprints?.get(pem);
+   if(!fp){
+    fp=fingerprint(pem);
+    if(!fp)return {error:invalidReason};
+    if(scopeFingerprints&&scopeFingerprints.size<MAX_SCOPE_FINGERPRINTS)
+     scopeFingerprints.set(pem,fp);
+   }
    checkedKeys.set(pem,fp);
   }
   return {fp};

@@ -758,3 +758,31 @@ test('NEO-259 two individually valid signed proposals for the same scope and dif
  denied(R209.verifyCheckpointWitnessSuccessionProposalRegister209(entries,context,floor),'NEO_209_CONFLICTING_SIGNED_WITNESS_PROPOSALS_HOLD');
  const fresh=replay258(terminal258());hold(fresh);
 });
+
+// NEO-260: acceptance is never reused across distinct inputs in one warm scope.
+test('NEO-260 valid maximum quorum cannot mask a forged signature in the same scope',()=>{
+ const original=wide259(),changed=structuredClone(original);
+ changed[3][0].attestations.at(-1).signature=Buffer.alloc(64).toString('base64');
+ const result=scope255(()=>{
+  const valid=replay258(original);hold(valid);
+  denied(replay258(changed),'NEO_210_NEO_210_FORGED_WITNESS_SIGNATURE');
+  return valid;
+ });
+ hold(result);assert.deepEqual(result.candidate.checkpointPosition,original[6]);
+ hold(replay258(original));
+});
+test('NEO-260 narrow and wide independently pinned evidence remain distinct in a warm scope',()=>{
+ const narrow=terminal258(),wide=wide259();
+ assert.notEqual(narrow[5].witnessDigest,wide[5].witnessDigest);
+ const result=scope255(()=>{
+  const first=replay258(narrow),second=replay258(wide);
+  hold(first);hold(second);
+  assert.deepEqual(first.candidate.checkpointPosition,narrow[6]);
+  assert.deepEqual(second.candidate.checkpointPosition,wide[6]);
+  assert.equal(first.candidate.witnessDigest,narrow[5].witnessDigest);
+  assert.equal(second.candidate.witnessDigest,wide[5].witnessDigest);
+  assert.notEqual(first.candidate,second.candidate);
+  return second;
+ });
+ hold(result);
+});
