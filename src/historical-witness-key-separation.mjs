@@ -429,3 +429,25 @@ export function withHistoricalHelperPreflight235(inputs,work){
   return work(...snapshot.values);
  },reason=>{throw new SerializationBudgetError(reason);});
 }
+
+// NEO-263: a standalone read-only key-separation workload must begin at a
+// genuine root. Nested work must keep using its existing shared scope; even
+// an escaped closed descendant may not silently mint a replacement budget.
+// This entry point is not full lineage verification or federation authority.
+export function verifyIndependentHistoricalKeySeparation263(version,witnessRoster,context,register){
+ if(!runtimeGate236())return runtimeDenial236();
+ const activeScope=capturedGetStore();
+ if(activeScope){
+  if(activeScope.closed)return fail(CLOSED_SCOPE);
+  if(activeScope.exhausted)return fail(activeScope.exhausted);
+  return fail('NEO_263_INDEPENDENT_ROOT_REQUIRED');
+ }
+ return withHistoricalScanBudget(()=>{
+  const snapshot=snapshotEvidence230([version,witnessRoster,context,register]);
+  if(!snapshot.ok)return snapshot;
+  const values=snapshot.values;
+  if(!supportedNode(values[2],false)||!capturedIsArray(values[3]))
+   return fail('NEO_263_INVALID_WORKLOAD_SHAPE');
+  return scanHistoricalWitnessKeys(values[0],values[1],values[2],values[3]);
+ });
+}
