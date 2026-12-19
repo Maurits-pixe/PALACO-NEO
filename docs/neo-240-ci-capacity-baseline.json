@@ -1,0 +1,92 @@
+{
+  "schema": "PALACO-NEO-240-CI-CAPACITY-BASELINE-v1",
+  "classification": "OBSERVED_CI_TIMINGS_ONLY_NO_AUTHORITY",
+  "commit": "8318907b4796dc9948bcf3dbe02aace2973c92ff",
+  "run": 49090832629,
+  "job": 151006718924,
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "tests": {
+    "total": 11070,
+    "passed": 11070,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "units": "milliseconds",
+  "results": {
+    "guard": {
+      "iterations": 1000,
+      "p50Ms": 0.017516,
+      "p95Ms": 0.037092,
+      "maxMs": 0.390166,
+      "totalMs": 20.948666
+    },
+    "snapshot64": {
+      "iterations": 200,
+      "p50Ms": 0.32605,
+      "p95Ms": 0.475333,
+      "maxMs": 3.309566,
+      "totalMs": 70.907901
+    },
+    "scopedSerialize64": {
+      "iterations": 200,
+      "p50Ms": 0.222766,
+      "p95Ms": 0.307665,
+      "maxMs": 0.490239,
+      "totalMs": 47.052175
+    },
+    "scopedEd25519": {
+      "iterations": 100,
+      "p50Ms": 0.236004,
+      "p95Ms": 0.267681,
+      "maxMs": 0.463467,
+      "totalMs": 24.472338
+    },
+    "replay1": {
+      "iterations": 10,
+      "p50Ms": 1.191708,
+      "p95Ms": 2.243608,
+      "maxMs": 2.243608,
+      "totalMs": 14.729753
+    },
+    "fullDenied1": {
+      "iterations": 10,
+      "p50Ms": 0.852069,
+      "p95Ms": 1.411982,
+      "maxMs": 1.411982,
+      "totalMs": 9.410646
+    },
+    "replay8": {
+      "iterations": 10,
+      "p50Ms": 8.881445,
+      "p95Ms": 10.66533,
+      "maxMs": 10.66533,
+      "totalMs": 90.231077
+    },
+    "fullDenied8": {
+      "iterations": 10,
+      "p50Ms": 4.125061,
+      "p95Ms": 5.007073,
+      "maxMs": 5.007073,
+      "totalMs": 43.549253
+    },
+    "replay64": {
+      "iterations": 5,
+      "p50Ms": 49.491372,
+      "p95Ms": 67.194493,
+      "maxMs": 67.194493,
+      "totalMs": 255.374541
+    },
+    "fullDenied64": {
+      "iterations": 5,
+      "p50Ms": 17.233913,
+      "p95Ms": 23.089114,
+      "maxMs": 23.089114,
+      "totalMs": 90.96918
+    }
+  },
+  "precision": "rounded to six decimal places",
+  "authorized": false
+}
