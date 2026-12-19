@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createPrivateKey,createPublicKey} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {withHistoricalScanBudget as scope,scanHistoricalWitnessKeys as scan} from '../src/historical-witness-key-separation.mjs';
+import {withHistoricalScanBudget as scope,scanHistoricalWitnessKeys as scan,snapshotEvidence230 as snapshot} from '../src/historical-witness-key-separation.mjs';
 
 // Public deterministic test-only keys. Never deploy these identities.
 function pem(i){
@@ -93,4 +93,62 @@ test('NEO-260 warm scope is closed for escaped asynchronous descendants',async()
  hold(result);
  deny(await descendant,'NEO_227_CLOSED_SCOPE');
  hold(scope(()=>check({history:[row(keys[2])]})));
+});
+
+// NEO-261: warm cache hits must still consume original logical resource allowances.
+const padded261=keys[2].padEnd(8192,' ');
+const repeated261=n=>({history:Array.from({length:n},()=>row(padded261))});
+test('NEO-261 exact repeated key bytes exhaust the aggregate allowance despite cache hits',()=>{
+ assert.equal(Buffer.byteLength(padded261,'utf8'),8192);
+ const context=repeated261(1023),bytesPerScan=1023*8192+roster.reduce((n,r)=>n+Buffer.byteLength(r.publicKeyPem,'utf8'),0);
+ assert.ok(bytesPerScan<=8*1024*1024);
+ assert.equal(Math.floor(64*1024*1024/bytesPerScan),8);
+ const result=scope(()=>{
+  for(let i=0;i<8;i++)hold(check(context));
+  deny(check(context),'NEO_219_TOTAL_BYTES_LIMIT');
+  deny(check({}),'NEO_219_TOTAL_BYTES_LIMIT');
+  return {ok:true};
+ });
+ deny(result,'NEO_219_TOTAL_BYTES_LIMIT');
+ hold(scope(()=>check(context)));
+});
+test('NEO-261 cache hits preserve per-scan byte limit without poisoning remaining scope budget',()=>{
+ const context=repeated261(1024);
+ hold(scope(()=>{
+  hold(check(repeated261(1)));
+  deny(check(context),'NEO_218_KEY_BYTES_LIMIT');
+  return check(repeated261(1));
+ }));
+});
+test('NEO-261 warm cache never conceals a hidden own key field or changes schema-specific denial',()=>{
+ const context={history:[row(keys[2])]};
+ hold(scope(()=>{
+  hold(check(context));
+  const hidden={};
+  Object.defineProperty(hidden,'publicKeyPem',{value:keys[0],enumerable:false});
+  context.history.push(hidden);
+  deny(check(context),'NEO_210_NONINDEPENDENT_WITNESS_KEY');
+  deny(scan(72,roster,context,[]),'NEO_072_NONINDEPENDENT_ATTESTER');
+  context.history.pop();
+  return check(context);
+ }));
+});
+test('NEO-261 minted immutable snapshots still exhaust expanded logical work on reuse',()=>{
+ // Root [array]: for 20,000 null entries, expanded work=60,004.
+ const result=scope(()=>{
+  const first=snapshot([Array(20000).fill(null)]);
+  assert.equal(first.ok,true);assert.equal(first.authorized,false);
+  assert.ok(Object.isFrozen(first.values));assert.ok(Object.isFrozen(first.values[0]));
+  for(let i=1;i<133;i++){
+   const repeated=snapshot(first.values);
+   assert.equal(repeated.ok,true);assert.equal(repeated.authorized,false);
+   assert.equal(repeated.values,first.values);
+  }
+  deny(snapshot(first.values),'NEO_232_TOTAL_EXPANDED_WORK_LIMIT');
+  deny(check({}),'NEO_232_TOTAL_EXPANDED_WORK_LIMIT');
+  return {ok:true};
+ });
+ deny(result,'NEO_232_TOTAL_EXPANDED_WORK_LIMIT');
+ const fresh=scope(()=>snapshot([Array(20000).fill(null)]));
+ assert.equal(fresh.ok,true);assert.equal(fresh.authorized,false);
 });

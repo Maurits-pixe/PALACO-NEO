@@ -1,0 +1,995 @@
+{
+  "schema": "PALACO-NEO-261-LOCAL-OBSERVATION-v1",
+  "authorization": "HOLD/DENY",
+  "method": "Same 200-module exact-head dependency closure; NEO-259 comparison substitutes only its historical key separation module. Identical NEO-261 test harness; sequential separate node test processes, 3 samples per terminal mode. Not randomized; concurrent standalone budget test within each process runner. CPU and memory are process observations; deltas are not peaks; no SLA.",
+  "baselineScannerCommit": "e3bfb659fce82a6fdff82edd70a4a7b023b58ac7",
+  "candidateScannerCommit": "3ea8616395def27496468e82aa20775ad6375b47",
+  "before": {
+    "terminal": [
+      {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "arch": "x64",
+        "witnesses": 2,
+        "fixtureJsonBytes": 166491,
+        "fresh": {
+          "samples": 3,
+          "medianElapsedMs": 305.13904100000036,
+          "medianCpuUs": 317510,
+          "minHeapDeltaBytes": -7189448,
+          "maxHeapDeltaBytes": 2323096,
+          "minRssDeltaBytes": 188416,
+          "maxRssDeltaBytes": 393216
+        },
+        "sharedFirst": {
+          "samples": 3,
+          "medianElapsedMs": 268.00912399999925,
+          "medianCpuUs": 286564,
+          "minHeapDeltaBytes": -6970128,
+          "maxHeapDeltaBytes": 9503496,
+          "minRssDeltaBytes": 262144,
+          "maxRssDeltaBytes": 18587648
+        },
+        "sharedSecond": {
+          "samples": 3,
+          "medianElapsedMs": 264.103556,
+          "medianCpuUs": 271445,
+          "minHeapDeltaBytes": -7277744,
+          "maxHeapDeltaBytes": 9403120,
+          "minRssDeltaBytes": -90112,
+          "maxRssDeltaBytes": 372736
+        },
+        "raw": {
+          "fresh": [
+            {
+              "elapsedMs": 305.13904100000036,
+              "userCpuUs": 317510,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 2323096,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 334.213581,
+              "userCpuUs": 339761,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 1507336,
+              "rssDeltaBytes": 393216
+            },
+            {
+              "elapsedMs": 227.3034779999998,
+              "userCpuUs": 234431,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -7189448,
+              "rssDeltaBytes": 188416
+            }
+          ],
+          "first": [
+            {
+              "elapsedMs": 341.74478499999987,
+              "userCpuUs": 346400,
+              "systemCpuUs": 3699,
+              "heapDeltaBytes": 1433904,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 268.00912399999925,
+              "userCpuUs": 247654,
+              "systemCpuUs": 38910,
+              "heapDeltaBytes": -6970128,
+              "rssDeltaBytes": 18587648
+            },
+            {
+              "elapsedMs": 221.21638600000006,
+              "userCpuUs": 225644,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 9503496,
+              "rssDeltaBytes": 524288
+            }
+          ],
+          "second": [
+            {
+              "elapsedMs": 264.103556,
+              "userCpuUs": 275277,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 1238664,
+              "rssDeltaBytes": 131072
+            },
+            {
+              "elapsedMs": 266.719967,
+              "userCpuUs": 271445,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 9403120,
+              "rssDeltaBytes": 372736
+            },
+            {
+              "elapsedMs": 234.59851600000002,
+              "userCpuUs": 235601,
+              "systemCpuUs": 3604,
+              "heapDeltaBytes": -7277744,
+              "rssDeltaBytes": -90112
+            }
+          ]
+        }
+      },
+      {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "arch": "x64",
+        "witnesses": 16,
+        "fixtureJsonBytes": 171665,
+        "fresh": {
+          "samples": 3,
+          "medianElapsedMs": 273.2972410000002,
+          "medianCpuUs": 291409,
+          "minHeapDeltaBytes": -6638584,
+          "maxHeapDeltaBytes": 10848736,
+          "minRssDeltaBytes": 16384,
+          "maxRssDeltaBytes": 241664
+        },
+        "sharedFirst": {
+          "samples": 3,
+          "medianElapsedMs": 226.88435500000014,
+          "medianCpuUs": 233193,
+          "minHeapDeltaBytes": -6601176,
+          "maxHeapDeltaBytes": -6541600,
+          "minRssDeltaBytes": 135168,
+          "maxRssDeltaBytes": 176128
+        },
+        "sharedSecond": {
+          "samples": 3,
+          "medianElapsedMs": 264.5271560000001,
+          "medianCpuUs": 273123,
+          "minHeapDeltaBytes": -6633672,
+          "maxHeapDeltaBytes": 10107656,
+          "minRssDeltaBytes": 176128,
+          "maxRssDeltaBytes": 438272
+        },
+        "raw": {
+          "fresh": [
+            {
+              "elapsedMs": 273.2972410000002,
+              "userCpuUs": 287046,
+              "systemCpuUs": 4363,
+              "heapDeltaBytes": 10848736,
+              "rssDeltaBytes": 16384
+            },
+            {
+              "elapsedMs": 292.76900299999943,
+              "userCpuUs": 302393,
+              "systemCpuUs": 468,
+              "heapDeltaBytes": 10161176,
+              "rssDeltaBytes": 241664
+            },
+            {
+              "elapsedMs": 227.63536999999997,
+              "userCpuUs": 235324,
+              "systemCpuUs": 1261,
+              "heapDeltaBytes": -6638584,
+              "rssDeltaBytes": 53248
+            }
+          ],
+          "first": [
+            {
+              "elapsedMs": 224.92154699999992,
+              "userCpuUs": 230405,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -6558800,
+              "rssDeltaBytes": 135168
+            },
+            {
+              "elapsedMs": 226.88435500000014,
+              "userCpuUs": 225022,
+              "systemCpuUs": 8171,
+              "heapDeltaBytes": -6541600,
+              "rssDeltaBytes": 143360
+            },
+            {
+              "elapsedMs": 268.3727200000012,
+              "userCpuUs": 275358,
+              "systemCpuUs": 657,
+              "heapDeltaBytes": -6601176,
+              "rssDeltaBytes": 176128
+            }
+          ],
+          "second": [
+            {
+              "elapsedMs": 264.5271560000001,
+              "userCpuUs": 268939,
+              "systemCpuUs": 4184,
+              "heapDeltaBytes": -6633672,
+              "rssDeltaBytes": 438272
+            },
+            {
+              "elapsedMs": 227.35344299999997,
+              "userCpuUs": 232151,
+              "systemCpuUs": 145,
+              "heapDeltaBytes": 10107656,
+              "rssDeltaBytes": 278528
+            },
+            {
+              "elapsedMs": 339.8303590000014,
+              "userCpuUs": 347434,
+              "systemCpuUs": 523,
+              "heapDeltaBytes": 10038776,
+              "rssDeltaBytes": 176128
+            }
+          ]
+        }
+      }
+    ],
+    "stageProfile": {
+      "node": "v24.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "stages": [
+        {
+          "version": 99,
+          "compiledGeneration": 1,
+          "elapsedMs": 69.68467299999998,
+          "userCpuUs": 82687,
+          "systemCpuUs": 3869,
+          "heapDeltaBytes": 4390504,
+          "rssDeltaBytes": 6291456
+        },
+        {
+          "version": 103,
+          "compiledGeneration": 2,
+          "elapsedMs": 55.97377399999999,
+          "userCpuUs": 49209,
+          "systemCpuUs": 10999,
+          "heapDeltaBytes": -443072,
+          "rssDeltaBytes": 4063232
+        },
+        {
+          "version": 107,
+          "compiledGeneration": 3,
+          "elapsedMs": 61.79732100000001,
+          "userCpuUs": 75782,
+          "systemCpuUs": 10923,
+          "heapDeltaBytes": -356936,
+          "rssDeltaBytes": 4251648
+        },
+        {
+          "version": 111,
+          "compiledGeneration": 4,
+          "elapsedMs": 49.94403900000003,
+          "userCpuUs": 51843,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 177488,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 115,
+          "compiledGeneration": 5,
+          "elapsedMs": 85.45553000000007,
+          "userCpuUs": 90185,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 1225400,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 119,
+          "compiledGeneration": 6,
+          "elapsedMs": 101.85941500000001,
+          "userCpuUs": 104472,
+          "systemCpuUs": 125,
+          "heapDeltaBytes": 1961592,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 123,
+          "compiledGeneration": 7,
+          "elapsedMs": 114.62051700000006,
+          "userCpuUs": 117666,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -5427288,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 127,
+          "compiledGeneration": 8,
+          "elapsedMs": 119.77538299999992,
+          "userCpuUs": 123123,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 3775808,
+          "rssDeltaBytes": 0
+        },
+        {
+          "version": 131,
+          "compiledGeneration": 9,
+          "elapsedMs": 90.04951799999992,
+          "userCpuUs": 97829,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -3441096,
+          "rssDeltaBytes": 524288
+        },
+        {
+          "version": 135,
+          "compiledGeneration": 10,
+          "elapsedMs": 78.17429300000003,
+          "userCpuUs": 81833,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 5820000,
+          "rssDeltaBytes": 0
+        },
+        {
+          "version": 139,
+          "compiledGeneration": 11,
+          "elapsedMs": 85.8773470000001,
+          "userCpuUs": 93169,
+          "systemCpuUs": 2408,
+          "heapDeltaBytes": -1449808,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 143,
+          "compiledGeneration": 12,
+          "elapsedMs": 94.75851999999986,
+          "userCpuUs": 111018,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -451048,
+          "rssDeltaBytes": -4096
+        },
+        {
+          "version": 147,
+          "compiledGeneration": 13,
+          "elapsedMs": 95.32062899999983,
+          "userCpuUs": 100823,
+          "systemCpuUs": 360,
+          "heapDeltaBytes": 538656,
+          "rssDeltaBytes": 274432
+        },
+        {
+          "version": 151,
+          "compiledGeneration": 14,
+          "elapsedMs": 99.09492899999987,
+          "userCpuUs": 103050,
+          "systemCpuUs": 4111,
+          "heapDeltaBytes": 1778240,
+          "rssDeltaBytes": 221184
+        },
+        {
+          "version": 155,
+          "compiledGeneration": 15,
+          "elapsedMs": 113.99953000000005,
+          "userCpuUs": 114067,
+          "systemCpuUs": 4301,
+          "heapDeltaBytes": -5481880,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 159,
+          "compiledGeneration": 16,
+          "elapsedMs": 198.56799,
+          "userCpuUs": 181893,
+          "systemCpuUs": 9231,
+          "heapDeltaBytes": 4165408,
+          "rssDeltaBytes": 524288
+        },
+        {
+          "version": 163,
+          "compiledGeneration": 17,
+          "elapsedMs": 134.3101240000001,
+          "userCpuUs": 137407,
+          "systemCpuUs": 3635,
+          "heapDeltaBytes": -2926104,
+          "rssDeltaBytes": 786432
+        },
+        {
+          "version": 167,
+          "compiledGeneration": 18,
+          "elapsedMs": 163.41083400000002,
+          "userCpuUs": 167229,
+          "systemCpuUs": 52,
+          "heapDeltaBytes": 6765328,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 171,
+          "compiledGeneration": 19,
+          "elapsedMs": 230.24967800000013,
+          "userCpuUs": 232712,
+          "systemCpuUs": 7912,
+          "heapDeltaBytes": -180248,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 175,
+          "compiledGeneration": 20,
+          "elapsedMs": 192.92194299999983,
+          "userCpuUs": 195202,
+          "systemCpuUs": 3521,
+          "heapDeltaBytes": -7193464,
+          "rssDeltaBytes": -65536
+        },
+        {
+          "version": 179,
+          "compiledGeneration": 21,
+          "elapsedMs": 198.23320900000044,
+          "userCpuUs": 203762,
+          "systemCpuUs": 130,
+          "heapDeltaBytes": 2559880,
+          "rssDeltaBytes": 655360
+        },
+        {
+          "version": 183,
+          "compiledGeneration": 22,
+          "elapsedMs": 198.19048500000008,
+          "userCpuUs": 198366,
+          "systemCpuUs": 8088,
+          "heapDeltaBytes": 4109048,
+          "rssDeltaBytes": 172032
+        },
+        {
+          "version": 187,
+          "compiledGeneration": 23,
+          "elapsedMs": 237.87305100000003,
+          "userCpuUs": 245261,
+          "systemCpuUs": 219,
+          "heapDeltaBytes": -2847568,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 191,
+          "compiledGeneration": 24,
+          "elapsedMs": 342.35553800000025,
+          "userCpuUs": 340967,
+          "systemCpuUs": 3844,
+          "heapDeltaBytes": -1311320,
+          "rssDeltaBytes": 917504
+        },
+        {
+          "version": 195,
+          "compiledGeneration": 25,
+          "elapsedMs": 212.90189800000007,
+          "userCpuUs": 250035,
+          "systemCpuUs": 6947,
+          "heapDeltaBytes": -2087720,
+          "rssDeltaBytes": 1179648
+        },
+        {
+          "version": 199,
+          "compiledGeneration": 26,
+          "elapsedMs": 198.22525200000018,
+          "userCpuUs": 206624,
+          "systemCpuUs": 19,
+          "heapDeltaBytes": 1841088,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 203,
+          "compiledGeneration": 27,
+          "elapsedMs": 217.63634300000012,
+          "userCpuUs": 225253,
+          "systemCpuUs": 263,
+          "heapDeltaBytes": 3418128,
+          "rssDeltaBytes": 524288
+        },
+        {
+          "version": 207,
+          "compiledGeneration": 28,
+          "elapsedMs": 244.79206599999998,
+          "userCpuUs": 287709,
+          "systemCpuUs": 4318,
+          "heapDeltaBytes": -3325840,
+          "rssDeltaBytes": 1748992
+        },
+        {
+          "version": 211,
+          "compiledGeneration": 29,
+          "elapsedMs": 365.4340120000006,
+          "userCpuUs": 368893,
+          "systemCpuUs": 5176,
+          "heapDeltaBytes": 1641616,
+          "rssDeltaBytes": 0
+        }
+      ]
+    },
+    "testCounts": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  },
+  "after": {
+    "terminal": [
+      {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "arch": "x64",
+        "witnesses": 2,
+        "fixtureJsonBytes": 166491,
+        "fresh": {
+          "samples": 3,
+          "medianElapsedMs": 132.89905599999975,
+          "medianCpuUs": 143536,
+          "minHeapDeltaBytes": -10211744,
+          "maxHeapDeltaBytes": 6779608,
+          "minRssDeltaBytes": 131072,
+          "maxRssDeltaBytes": 524288
+        },
+        "sharedFirst": {
+          "samples": 3,
+          "medianElapsedMs": 157.57129200000008,
+          "medianCpuUs": 165398,
+          "minHeapDeltaBytes": -1518008,
+          "maxHeapDeltaBytes": 6873688,
+          "minRssDeltaBytes": 262144,
+          "maxRssDeltaBytes": 17825792
+        },
+        "sharedSecond": {
+          "samples": 3,
+          "medianElapsedMs": 122.28376900000012,
+          "medianCpuUs": 130405,
+          "minHeapDeltaBytes": -1855888,
+          "maxHeapDeltaBytes": 6254760,
+          "minRssDeltaBytes": 131072,
+          "maxRssDeltaBytes": 393216
+        },
+        "raw": {
+          "fresh": [
+            {
+              "elapsedMs": 132.89905599999975,
+              "userCpuUs": 143536,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -408152,
+              "rssDeltaBytes": 393216
+            },
+            {
+              "elapsedMs": 122.86481700000013,
+              "userCpuUs": 126337,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 6779608,
+              "rssDeltaBytes": 524288
+            },
+            {
+              "elapsedMs": 167.4229009999999,
+              "userCpuUs": 170122,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -10211744,
+              "rssDeltaBytes": 131072
+            }
+          ],
+          "first": [
+            {
+              "elapsedMs": 131.0306499999997,
+              "userCpuUs": 138050,
+              "systemCpuUs": 45,
+              "heapDeltaBytes": -1518008,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 157.57129200000008,
+              "userCpuUs": 129192,
+              "systemCpuUs": 36206,
+              "heapDeltaBytes": -1136008,
+              "rssDeltaBytes": 17825792
+            },
+            {
+              "elapsedMs": 191.3247580000002,
+              "userCpuUs": 193996,
+              "systemCpuUs": 78,
+              "heapDeltaBytes": 6873688,
+              "rssDeltaBytes": 393216
+            }
+          ],
+          "second": [
+            {
+              "elapsedMs": 122.02762200000006,
+              "userCpuUs": 130405,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -1855888,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 122.28376900000012,
+              "userCpuUs": 125338,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 6254760,
+              "rssDeltaBytes": 393216
+            },
+            {
+              "elapsedMs": 176.2544539999999,
+              "userCpuUs": 179251,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 6204016,
+              "rssDeltaBytes": 131072
+            }
+          ]
+        }
+      },
+      {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "arch": "x64",
+        "witnesses": 16,
+        "fixtureJsonBytes": 171665,
+        "fresh": {
+          "samples": 3,
+          "medianElapsedMs": 158.85393999999997,
+          "medianCpuUs": 166148,
+          "minHeapDeltaBytes": -8831960,
+          "maxHeapDeltaBytes": 7062048,
+          "minRssDeltaBytes": 262144,
+          "maxRssDeltaBytes": 655360
+        },
+        "sharedFirst": {
+          "samples": 3,
+          "medianElapsedMs": 134.01710899999944,
+          "medianCpuUs": 137893,
+          "minHeapDeltaBytes": -9484752,
+          "maxHeapDeltaBytes": 7204776,
+          "minRssDeltaBytes": 131072,
+          "maxRssDeltaBytes": 262144
+        },
+        "sharedSecond": {
+          "samples": 3,
+          "medianElapsedMs": 129.44363199999952,
+          "medianCpuUs": 133332,
+          "minHeapDeltaBytes": -9860920,
+          "maxHeapDeltaBytes": 6762976,
+          "minRssDeltaBytes": 262144,
+          "maxRssDeltaBytes": 393216
+        },
+        "raw": {
+          "fresh": [
+            {
+              "elapsedMs": 147.17195099999935,
+              "userCpuUs": 157765,
+              "systemCpuUs": 4052,
+              "heapDeltaBytes": -8831960,
+              "rssDeltaBytes": 385024
+            },
+            {
+              "elapsedMs": 187.7700650000006,
+              "userCpuUs": 190483,
+              "systemCpuUs": 3866,
+              "heapDeltaBytes": 7062048,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 158.85393999999997,
+              "userCpuUs": 166148,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 7061488,
+              "rssDeltaBytes": 655360
+            }
+          ],
+          "first": [
+            {
+              "elapsedMs": 134.01710899999944,
+              "userCpuUs": 137893,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": 7142984,
+              "rssDeltaBytes": 131072
+            },
+            {
+              "elapsedMs": 133.0872300000001,
+              "userCpuUs": 136717,
+              "systemCpuUs": 209,
+              "heapDeltaBytes": 7204776,
+              "rssDeltaBytes": 131072
+            },
+            {
+              "elapsedMs": 134.32719799999995,
+              "userCpuUs": 139158,
+              "systemCpuUs": 87,
+              "heapDeltaBytes": -9484752,
+              "rssDeltaBytes": 262144
+            }
+          ],
+          "second": [
+            {
+              "elapsedMs": 128.92259599999943,
+              "userCpuUs": 133332,
+              "systemCpuUs": 0,
+              "heapDeltaBytes": -9847672,
+              "rssDeltaBytes": 393216
+            },
+            {
+              "elapsedMs": 129.44363199999952,
+              "userCpuUs": 133076,
+              "systemCpuUs": 94,
+              "heapDeltaBytes": -9860920,
+              "rssDeltaBytes": 262144
+            },
+            {
+              "elapsedMs": 146.2574910000003,
+              "userCpuUs": 153069,
+              "systemCpuUs": 622,
+              "heapDeltaBytes": 6762976,
+              "rssDeltaBytes": 262144
+            }
+          ]
+        }
+      }
+    ],
+    "stageProfile": {
+      "node": "v24.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "stages": [
+        {
+          "version": 99,
+          "compiledGeneration": 1,
+          "elapsedMs": 59.64516900000001,
+          "userCpuUs": 74884,
+          "systemCpuUs": 269,
+          "heapDeltaBytes": 4164320,
+          "rssDeltaBytes": 4681728
+        },
+        {
+          "version": 103,
+          "compiledGeneration": 2,
+          "elapsedMs": 41.56703600000003,
+          "userCpuUs": 41533,
+          "systemCpuUs": 4883,
+          "heapDeltaBytes": -649104,
+          "rssDeltaBytes": 3670016
+        },
+        {
+          "version": 107,
+          "compiledGeneration": 3,
+          "elapsedMs": 46.23519699999997,
+          "userCpuUs": 61149,
+          "systemCpuUs": 3530,
+          "heapDeltaBytes": -602152,
+          "rssDeltaBytes": 4337664
+        },
+        {
+          "version": 111,
+          "compiledGeneration": 4,
+          "elapsedMs": 42.192361000000005,
+          "userCpuUs": 44025,
+          "systemCpuUs": 29,
+          "heapDeltaBytes": -161888,
+          "rssDeltaBytes": 0
+        },
+        {
+          "version": 115,
+          "compiledGeneration": 5,
+          "elapsedMs": 46.61066299999999,
+          "userCpuUs": 50321,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 783544,
+          "rssDeltaBytes": 524288
+        },
+        {
+          "version": 119,
+          "compiledGeneration": 6,
+          "elapsedMs": 47.21477600000003,
+          "userCpuUs": 52619,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 1485376,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 123,
+          "compiledGeneration": 7,
+          "elapsedMs": 50.997268000000076,
+          "userCpuUs": 45980,
+          "systemCpuUs": 7282,
+          "heapDeltaBytes": 2313816,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 127,
+          "compiledGeneration": 8,
+          "elapsedMs": 54.47583199999997,
+          "userCpuUs": 57504,
+          "systemCpuUs": 236,
+          "heapDeltaBytes": -5150192,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 131,
+          "compiledGeneration": 9,
+          "elapsedMs": 75.20783800000004,
+          "userCpuUs": 78576,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 4171272,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 135,
+          "compiledGeneration": 10,
+          "elapsedMs": 77.68447900000001,
+          "userCpuUs": 80530,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -3244016,
+          "rssDeltaBytes": 0
+        },
+        {
+          "version": 139,
+          "compiledGeneration": 11,
+          "elapsedMs": 67.77459099999999,
+          "userCpuUs": 70620,
+          "systemCpuUs": 297,
+          "heapDeltaBytes": 6021904,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 143,
+          "compiledGeneration": 12,
+          "elapsedMs": 73.48509000000001,
+          "userCpuUs": 73763,
+          "systemCpuUs": 4540,
+          "heapDeltaBytes": -1312216,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 147,
+          "compiledGeneration": 13,
+          "elapsedMs": 76.48858699999994,
+          "userCpuUs": 79282,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -319424,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 151,
+          "compiledGeneration": 14,
+          "elapsedMs": 91.35681199999988,
+          "userCpuUs": 98076,
+          "systemCpuUs": 251,
+          "heapDeltaBytes": 884408,
+          "rssDeltaBytes": 520192
+        },
+        {
+          "version": 155,
+          "compiledGeneration": 15,
+          "elapsedMs": 72.07907799999998,
+          "userCpuUs": 71386,
+          "systemCpuUs": 4234,
+          "heapDeltaBytes": -6371312,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 159,
+          "compiledGeneration": 16,
+          "elapsedMs": 75.201233,
+          "userCpuUs": 84928,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 3166304,
+          "rssDeltaBytes": 655360
+        },
+        {
+          "version": 163,
+          "compiledGeneration": 17,
+          "elapsedMs": 78.09965899999997,
+          "userCpuUs": 72353,
+          "systemCpuUs": 12405,
+          "heapDeltaBytes": 4275680,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 167,
+          "compiledGeneration": 18,
+          "elapsedMs": 85.52967100000001,
+          "userCpuUs": 89885,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -2888416,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 171,
+          "compiledGeneration": 19,
+          "elapsedMs": 100.78371399999992,
+          "userCpuUs": 118397,
+          "systemCpuUs": 41,
+          "heapDeltaBytes": -1485008,
+          "rssDeltaBytes": 147456
+        },
+        {
+          "version": 175,
+          "compiledGeneration": 20,
+          "elapsedMs": 140.61240999999995,
+          "userCpuUs": 151772,
+          "systemCpuUs": 1261,
+          "heapDeltaBytes": -427272,
+          "rssDeltaBytes": 294912
+        },
+        {
+          "version": 179,
+          "compiledGeneration": 21,
+          "elapsedMs": 185.58652200000006,
+          "userCpuUs": 192645,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": 841928,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 183,
+          "compiledGeneration": 22,
+          "elapsedMs": 96.63426200000004,
+          "userCpuUs": 102789,
+          "systemCpuUs": 3302,
+          "heapDeltaBytes": 2147888,
+          "rssDeltaBytes": 393216
+        },
+        {
+          "version": 187,
+          "compiledGeneration": 23,
+          "elapsedMs": 98.81435399999987,
+          "userCpuUs": 99202,
+          "systemCpuUs": 4155,
+          "heapDeltaBytes": 3475576,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 191,
+          "compiledGeneration": 24,
+          "elapsedMs": 102.40964400000007,
+          "userCpuUs": 106493,
+          "systemCpuUs": 148,
+          "heapDeltaBytes": -3501128,
+          "rssDeltaBytes": 655360
+        },
+        {
+          "version": 195,
+          "compiledGeneration": 25,
+          "elapsedMs": 103.00892999999996,
+          "userCpuUs": 106769,
+          "systemCpuUs": 0,
+          "heapDeltaBytes": -2048000,
+          "rssDeltaBytes": 262144
+        },
+        {
+          "version": 199,
+          "compiledGeneration": 26,
+          "elapsedMs": 117.21783800000003,
+          "userCpuUs": 153820,
+          "systemCpuUs": 3364,
+          "heapDeltaBytes": 2625648,
+          "rssDeltaBytes": 774144
+        },
+        {
+          "version": 203,
+          "compiledGeneration": 27,
+          "elapsedMs": 109.94334200000003,
+          "userCpuUs": 114760,
+          "systemCpuUs": 128,
+          "heapDeltaBytes": 878272,
+          "rssDeltaBytes": 131072
+        },
+        {
+          "version": 207,
+          "compiledGeneration": 28,
+          "elapsedMs": 142.38688000000002,
+          "userCpuUs": 176776,
+          "systemCpuUs": 3827,
+          "heapDeltaBytes": 2765448,
+          "rssDeltaBytes": 2367488
+        },
+        {
+          "version": 211,
+          "compiledGeneration": 29,
+          "elapsedMs": 164.43888900000002,
+          "userCpuUs": 166577,
+          "systemCpuUs": 4728,
+          "heapDeltaBytes": -1037936,
+          "rssDeltaBytes": 131072
+        }
+      ]
+    },
+    "testCounts": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  },
+  "candidateFocused": {
+    "tests": 55,
+    "pass": 55,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  }
+}

@@ -786,3 +786,62 @@ test('NEO-260 narrow and wide independently pinned evidence remain distinct in a
  });
  hold(result);
 });
+
+// NEO-261: complete stage and terminal benchmark (observational, never a latency gate).
+function measure261(work){
+ const mem0=process.memoryUsage(),cpu0=process.cpuUsage(),start=performance.now();
+ const result=work(),elapsedMs=performance.now()-start,cpu=process.cpuUsage(cpu0),mem1=process.memoryUsage();
+ const sample={elapsedMs,userCpuUs:cpu.user,systemCpuUs:cpu.system,
+  heapDeltaBytes:mem1.heapUsed-mem0.heapUsed,rssDeltaBytes:mem1.rss-mem0.rss};
+ assert.ok(Number.isFinite(sample.elapsedMs)&&sample.elapsedMs>=0);
+ assert.ok(sample.userCpuUs>=0&&sample.systemCpuUs>=0);
+ return {result,sample};
+}
+const median261=values=>[...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
+function summary261(samples){
+ return {samples:samples.length,medianElapsedMs:median261(samples.map(x=>x.elapsedMs)),
+  medianCpuUs:median261(samples.map(x=>x.userCpuUs+x.systemCpuUs)),
+  minHeapDeltaBytes:Math.min(...samples.map(x=>x.heapDeltaBytes)),
+  maxHeapDeltaBytes:Math.max(...samples.map(x=>x.heapDeltaBytes)),
+  minRssDeltaBytes:Math.min(...samples.map(x=>x.rssDeltaBytes)),
+  maxRssDeltaBytes:Math.max(...samples.map(x=>x.rssDeltaBytes))};
+}
+test('NEO-261 all twenty-nine nonempty checkpoint generations independently replay under HOLD',t=>{
+ assert.equal(compiled253.layers.length,29);
+ const stages=[];
+ for(const [i,l] of compiled253.layers.entries()){
+  const m=measure261(()=>run253(l));
+  hold(m.result);
+  assert.deepEqual(m.result.candidate.checkpointPosition,pos(l.cp.hash));
+  assert.deepEqual(m.result.candidate.registerPosition,l.floor);
+  stages.push({version:l.v+1,compiledGeneration:i+1,...m.sample});
+ }
+ assert.equal(stages.at(-1).version,211);
+ t.diagnostic('NEO261_STAGE_PROFILE '+JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,stages}));
+});
+function terminalProfile261(witnesses,t){
+ const a=witnesses===2?terminal258():wide259(),fresh=[],first=[],second=[];
+ function checked(m){
+  hold(m.result);
+  assert.deepEqual(m.result.candidate.checkpointPosition,a[6]);
+  assert.deepEqual(m.result.candidate.registerPosition,a[2]);
+  assert.equal(m.result.candidate.witnessDigest,a[5].witnessDigest);
+  return m.sample;
+ }
+ // Each round alternates an independent root call and two calls sharing one scope.
+ // No timing or memory threshold: CI scheduling and GC are not deterministic.
+ for(let i=0;i<3;i++){
+  fresh.push(checked(measure261(()=>replay258(a))));
+  const root=scope255(()=>{
+   const x=measure261(()=>replay258(a));first.push(checked(x));
+   const y=measure261(()=>replay258(a));second.push(checked(y));
+   assert.notEqual(x.result.candidate,y.result.candidate);
+   return y.result;
+  });
+  hold(root);
+ }
+ t.diagnostic('NEO261_TERMINAL_PROFILE '+JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,witnesses,
+  fixtureJsonBytes:Buffer.byteLength(JSON.stringify(a),'utf8'),fresh:summary261(fresh),sharedFirst:summary261(first),sharedSecond:summary261(second),raw:{fresh,first,second}}));
+}
+test('NEO-261 two-witness full historical replay profiles fresh and shared scopes',t=>terminalProfile261(2,t));
+test('NEO-261 sixteen-witness full historical replay profiles fresh and shared scopes',t=>terminalProfile261(16,t));
